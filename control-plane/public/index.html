@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InsForge — Control Plane Coolify</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #141821;
+      --border: #252b3b;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.5rem; font-weight: 600; }
+    .create-form {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 2rem;
+      background: var(--card);
+      padding: 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 0.65rem 0.9rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      padding: 0.65rem 1.2rem;
+      border-radius: 6px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .card h2 { font-size: 1.1rem; }
+    .meta { font-size: 0.85rem; color: var(--muted); word-break: break-all; }
+    .actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 0.5rem; }
+    .actions a {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+      padding: 0.5rem;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .error { color: var(--danger); margin-bottom: 1rem; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>InsForge — Projets Coolify</h1>
+      <span class="meta" id="count">0 projets</span>
+    </header>
+
+    <form class="create-form" id="createForm">
+      <input type="text" id="projectName" placeholder="Nom du nouveau projet (ex: Mon App IA)" required />
+      <button type="submit" id="createBtn">+ Créer un projet</button>
+    </form>
+
+    <div class="error" id="errorBox"></div>
+    <div class="grid" id="projectsGrid"></div>
+  </div>
+
+  <script>
+    const grid = document.getElementById('projectsGrid');
+    const count = document.getElementById('count');
+    const errorBox = document.getElementById('errorBox');
+    const form = document.getElementById('createForm');
+    const input = document.getElementById('projectName');
+    const createBtn = document.getElementById('createBtn');
+
+    async function loadProjects() {
+      const res = await fetch('/api/projects');
+      const data = await res.json();
+      const projects = data.projects || [];
+      count.textContent = `${projects.length} projet${projects.length > 1 ? 's' : ''}`;
+      grid.innerHTML = projects.map(p => `
+        <div class="card">
+          <h2>${p.name}</h2>
+          <div class="meta">Slug : <strong>${p.slug}</strong></div>
+          <div class="meta">URL : ${p.domainUrl}</div>
+          <div class="meta">Admin : <code>admin</code> / <code>${p.rootAdminPassword}</code></div>
+          <div class="actions">
+            <a href="${p.domainUrl}" target="_blank" rel="noopener">Ouvrir</a>
+            <button class="btn-danger" onclick="deleteProject('${p.slug}')">Supprimer</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.textContent = '';
+      createBtn.disabled = true;
+      createBtn.textContent = 'Provisionnement...';
+      try {
+        const res = await fetch('/api/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: input.value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur');
+        input.value = '';
+        await loadProjects();
+      } catch (err) {
+        errorBox.textContent = err.message;
+      } finally {
+        createBtn.disabled = false;
+        createBtn.textContent = '+ Créer un projet';
+      }
+    });
+
+    window.deleteProject = async (slug) => {
+      if (!confirm(`Supprimer le projet "${slug}" sur Coolify ?`)) return;
+      errorBox.textContent = '';
+      const res = await fetch(`/api/projects/${slug}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) errorBox.textContent = data.error || 'Erreur';
+      await loadProjects();
+    };
+
+    loadProjects();
+  </script>
+</body>
+</html>
