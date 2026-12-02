@@ -194,7 +194,7 @@
         <span class="pill-val"><span class="dot" id="dotVol"></span><span id="txtVol">/app/data</span></span>
       </div>
       <div class="pill-card">
-        <span class="pill-title">Stockage Objet S3 (MinIO)</span>
+        <span class="pill-title">Stockage Objet S3 (RustFS S3)</span>
         <span class="pill-val"><span class="dot" id="dotS3"></span><span id="txtS3">Vérification...</span></span>
       </div>
     </div>
@@ -217,12 +217,12 @@
         <div class="section-h">Stockage Objet S3 Partagé (Auto-Bucket par projet)</div>
         <div class="settings-grid">
           <div class="field">
-            <label>S3 Endpoint URL (MinIO / R2 / AWS)</label>
+            <label>S3 Endpoint URL (RustFS S3 / MinIO / R2 / AWS)</label>
             <input type="text" name="s3EndpointUrl" placeholder="https://s3insforgeos.coolify.dallico.com" />
           </div>
           <div class="field">
             <label>Console S3 URL (optionnel)</label>
-            <input type="text" name="s3ConsoleUrl" placeholder="https://minioinsforgeos.coolify.dallico.com" />
+            <input type="text" name="s3ConsoleUrl" placeholder="https://minioinsforgeos.coolify.dallico.com/rustfs/console/" />
           </div>
           <div class="field">
             <label>S3 Region</label>
@@ -317,7 +317,7 @@
         if (sys.s3?.reachable) {
           ds.className = 'dot ok';
           ts.innerHTML = sys.s3.consoleUrl
-            ? `Actif — <a href="${sys.s3.consoleUrl}" target="_blank" style="color:#60a5fa">Console MinIO</a>`
+            ? `Actif — <a href="${sys.s3.consoleUrl}" target="_blank" style="color:#60a5fa">Console RustFS S3</a>`
             : 'Actif (Auto-bucket S3)';
         } else if (sys.s3?.configured) {
           ds.className = 'dot warn';

@@ -131,7 +131,11 @@ app.get('/api/projects', async (req, res) => {
     const enriched = await Promise.all(
       projects.map(async (p) => {
         try {
-          const st = await getCoolifyAppStatus(coolifyConfig, p.coolifyAppUuid);
+          const st = await getCoolifyAppStatus(
+            coolifyConfig,
+            p.coolifyAppUuid,
+            p.domainUrl
+          );
           return { ...p, status: st.status, resolvedUrl: st.fqdn || p.domainUrl };
         } catch {
           return { ...p, status: 'unknown', resolvedUrl: p.domainUrl };

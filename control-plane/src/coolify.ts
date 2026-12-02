@@ -66,6 +66,40 @@ export async function checkCoolifyHealth(
 }
 
 /**
+ * Ensure the `insforge` compose service is mapped to `domainUrl:7130` in Coolify.
+ */
+export async function ensureComposeDomain(
+  config: CoolifyConfig,
+  appUuid: string,
+  domainUrl: string
+): Promise<boolean> {
+  const target = `${domainUrl}:7130`;
+  try {
+    await coolifyFetch(config, `/applications/${appUuid}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        docker_compose_domains: [{ name: 'insforge', domain: target }],
+      }),
+    });
+    return true;
+  } catch {
+    try {
+      await coolifyFetch(config, `/applications/${appUuid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          docker_compose_domains: {
+            insforge: { domain: target },
+          },
+        }),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
  * Provision an isolated InsForge Docker Compose stack in Coolify,
  * bind custom domain on port 7130 of the `insforge` service,
  * inject all secrets + S3 + global env vars, and trigger deployment.
@@ -82,57 +116,50 @@ export async function provisionInsforgeOnCoolify(
   }
 ): Promise<ProvisionResult> {
   // 1. Create Docker Compose application from sovereign repo
-  const created = await coolifyFetch<{ uuid: string }>(
-    config,
-    '/applications/public',
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        project_uuid: config.projectUuid,
-        server_uuid: config.serverUuid,
-        environment_name: config.environmentName,
-        git_repository: config.gitRepository.replace(/\.git$/i, ''),
-        git_branch: config.gitBranch,
-        build_pack: 'dockercompose',
-        base_directory: '/',
-        docker_compose_location: '/deploy/coolify/docker-compose.yml',
-        name: `insforge-${opts.slug}`,
-        description: `InsForge project: ${opts.name}`,
-        instant_deploy: false,
-      }),
+  const baseBody = {
+    project_uuid: config.projectUuid,
+    server_uuid: config.serverUuid,
+    environment_name: config.environmentName,
+    git_repository: config.gitRepository.replace(/\.git$/i, ''),
+    git_branch: config.gitBranch,
+    build_pack: 'dockercompose',
+    base_directory: '/',
+    docker_compose_location: '/deploy/coolify/docker-compose.yml',
+    name: `insforge-${opts.slug}`,
+    description: `InsForge project: ${opts.name}`,
+    instant_deploy: false,
+  };
+
+  let created: { uuid: string };
+  try {
+    created = await coolifyFetch<{ uuid: string }>(
+      config,
+      '/applications/public',
+      {
+        method: 'POST',
+        body: JSON.stringify({ ...baseBody, ports_exposes: '7130' }),
+      }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('Coolify API 422')) {
+      created = await coolifyFetch<{ uuid: string }>(
+        config,
+        '/applications/public',
+        {
+          method: 'POST',
+          body: JSON.stringify(baseBody),
+        }
+      );
+    } else {
+      throw err;
     }
-  );
+  }
 
   const appUuid = created.uuid;
 
   // 2. Attach custom domain to `insforge` service on internal port 7130
-  try {
-    await coolifyFetch(config, `/applications/${appUuid}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        docker_compose_domains: [
-          {
-            name: 'insforge',
-            domain: `${opts.domainUrl}:7130`,
-          },
-        ],
-      }),
-    });
-  } catch {
-    // Fallback: some Coolify versions accept object map or auto-bind via SERVICE_URL_INSFORGE_7130
-    try {
-      await coolifyFetch(config, `/applications/${appUuid}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          docker_compose_domains: {
-            insforge: { domain: `${opts.domainUrl}:7130` },
-          },
-        }),
-      });
-    } catch {
-      // SERVICE_URL_INSFORGE_7130 in docker-compose.yml still guarantees routing
-    }
-  }
+  await ensureComposeDomain(config, appUuid, opts.domainUrl);
 
   // 3. Inject all required + optional environment variables
   const envEntries: Array<{ key: string; value: string }> = [
@@ -177,7 +204,8 @@ export async function provisionInsforgeOnCoolify(
 
 export async function getCoolifyAppStatus(
   config: CoolifyConfig,
-  appUuid: string
+  appUuid: string,
+  expectedDomainUrl?: string
 ): Promise<{ status: string; fqdn?: string }> {
   const app = await coolifyFetch<{
     status?: string;
@@ -199,6 +227,10 @@ export async function getCoolifyAppStatus(
     } catch {
       // ignore
     }
+  }
+
+  if (!resolvedUrl && expectedDomainUrl) {
+    await ensureComposeDomain(config, appUuid, expectedDomainUrl);
   }
 
   return {
