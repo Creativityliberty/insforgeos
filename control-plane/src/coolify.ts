@@ -91,7 +91,7 @@ export async function provisionInsforgeOnCoolify(
         project_uuid: config.projectUuid,
         server_uuid: config.serverUuid,
         environment_name: config.environmentName,
-        git_repository: config.gitRepository,
+        git_repository: config.gitRepository.replace(/\.git$/i, ''),
         git_branch: config.gitBranch,
         build_pack: 'dockercompose',
         base_directory: '/',
