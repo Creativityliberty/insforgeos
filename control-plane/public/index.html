@@ -1,444 +1,1735 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>InsForgeOS — Control Plane Coolify</title>
+  <title>InsForgeOS — Control Plane</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #090b10;
-      --surface: #11151f;
-      --surface-2: #171c29;
-      --border: #232a3d;
-      --text: #f3f4f6;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --ok: #10b981;
-      --warn: #f59e0b;
-      --danger: #ef4444;
+      --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'Ubuntu Mono', ui-monospace, SFMono-Regular, monospace;
+
+      /* Light Mode (@insforge/ui tokens) */
+      --page: #F7F7F7;
+      --sidebar: #F7F7F7;
+      --header: #F0F0F0;
+      --card: #FFFFFF;
+      --surface-hover: #F0F0F0;
+      --toast: #E8E8E8;
+      --border: rgba(0, 0, 0, 0.08);
+      --alpha-4: rgba(0, 0, 0, 0.04);
+      --alpha-8: rgba(0, 0, 0, 0.08);
+      --alpha-12: rgba(0, 0, 0, 0.12);
+      --alpha-16: rgba(0, 0, 0, 0.16);
+      --alpha-inverse-8: rgba(255, 255, 255, 0.12);
+      --alpha-inverse-16: rgba(255, 255, 255, 0.2);
+
+      --fg: #000000;
+      --muted: #525252;
+      --disabled: #A3A3A3;
+      --inverse: #FFFFFF;
+      --primary: #059669;
+      --primary-fg: #FFFFFF;
+      --success: #16A34A;
+      --warning: #D97706;
+      --danger: #DC2626;
+      --info: #0284C7;
+      --input-bg: #FFFFFF;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 1.75rem;
+
+    html.dark {
+      /* Dark Mode (@insforge/ui tokens) */
+      --page: #161616;
+      --sidebar: #1B1B1B;
+      --header: #1F1F1F;
+      --card: #242424;
+      --surface-hover: #292929;
+      --toast: #323232;
+      --border: rgba(255, 255, 255, 0.08);
+      --alpha-4: rgba(255, 255, 255, 0.04);
+      --alpha-8: rgba(255, 255, 255, 0.08);
+      --alpha-12: rgba(255, 255, 255, 0.12);
+      --alpha-16: rgba(255, 255, 255, 0.16);
+      --alpha-inverse-8: rgba(0, 0, 0, 0.12);
+      --alpha-inverse-16: rgba(0, 0, 0, 0.2);
+
+      --fg: #FFFFFF;
+      --muted: #A3A3A3;
+      --disabled: #525252;
+      --inverse: #000000;
+      --primary: #6EE7B7;
+      --primary-fg: #000000;
+      --success: #22C55E;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --info: #0EA5E9;
+      --input-bg: #161616;
     }
-    .container { max-width: 1120px; margin: 0 auto; }
-    header {
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      scrollbar-color: var(--alpha-16) transparent;
+      scrollbar-width: thin;
+    }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb {
+      background-color: var(--alpha-16);
+      border: 2px solid transparent;
+      background-clip: padding-box;
+      border-radius: 2px;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      background: var(--page);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Buttons (@insforge/ui Button.tsx) */
+    .btn {
+      position: relative;
+      isolation: isolate;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 20px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-decoration: none;
+      transition: background-color 120ms, border-color 120ms, color 120ms;
+    }
+    .btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: background-color 120ms;
+    }
+    .btn:hover::before { background: var(--alpha-inverse-8); }
+    .btn:active::before { background: var(--alpha-inverse-16); }
+    .btn:disabled { opacity: 0.4; pointer-events: none; }
+    .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    .btn-sm { height: 28px; padding: 0 8px; font-size: 12.5px; }
+    .btn-lg { height: 36px; padding: 0 14px; font-size: 14px; }
+    .btn-icon { width: 32px; height: 32px; padding: 0; }
+    .btn-icon-sm { width: 28px; height: 28px; padding: 0; }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--fg);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { background: var(--surface-hover); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+    }
+    .btn-ghost:hover {
+      background: var(--alpha-4);
+      color: var(--fg);
+    }
+    .btn-ghost::before { display: none; }
+    .btn-destructive {
+      background: var(--danger);
+      color: #FFFFFF;
+    }
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--muted);
+      border-color: var(--border);
+    }
+    .btn-danger-ghost:hover {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: var(--danger);
+    }
+
+    /* Header (48px) */
+    .topbar {
+      height: 48px;
+      min-height: 48px;
+      background: var(--header);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 40;
+      gap: 12px;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-btn {
+      display: inline-flex;
+      align-items: center;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+    .brand-btn:hover { background: var(--alpha-4); }
+    .brand-logo { height: 22px; width: auto; display: block; }
+    .crumb-sep { color: var(--disabled); font-size: 15px; user-select: none; }
+    .org-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--alpha-4);
+      border: 1px solid var(--border);
+    }
+
+    /* Project Switcher */
+    .switcher-wrap { position: relative; }
+    .switcher-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      max-width: 240px;
+    }
+    .switcher-btn:hover { background: var(--surface-hover); }
+    .switcher-name { truncate: true; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .switcher-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      width: 260px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      padding: 6px;
+      display: none;
+      z-index: 80;
+    }
+    .switcher-menu.open { display: block; }
+    .switcher-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 6px 8px 4px;
+    }
+    .switcher-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--fg);
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .switcher-item:hover { background: var(--alpha-8); }
+    .switcher-item.active { background: var(--toast); font-weight: 500; }
+    .switcher-divider { height: 1px; background: var(--border); margin: 5px 0; }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .infra-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .infra-pill:hover { background: var(--surface-hover); color: var(--fg); }
+    .sep-v { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+    .avatar-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 8px 3px 4px;
+      border-radius: 8px;
+    }
+    .avatar-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .avatar-meta { line-height: 1.2; }
+    .avatar-meta .t1 { font-size: 12.5px; font-weight: 600; }
+    .avatar-meta .t2 { font-size: 11px; color: var(--muted); }
+
+    /* Body & Sidebar */
+    .workspace-body {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 208px;
+      min-width: 208px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px 8px;
+      transition: width 150ms ease, min-width 150ms ease;
+    }
+    .sidebar.collapsed {
+      width: 52px;
+      min-width: 52px;
+    }
+    .nav-list { display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      height: 32px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 400;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 120ms, color 120ms;
+    }
+    .nav-item:hover { background: var(--alpha-4); color: var(--fg); }
+    .nav-item.active { background: var(--toast); color: var(--fg); font-weight: 500; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .nav-item.active svg { color: var(--primary); }
+    .nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sidebar.collapsed .nav-label,
+    .sidebar.collapsed .nav-badge { display: none; }
+    .nav-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--alpha-8);
+      color: var(--muted);
+    }
+    .sidebar-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .sidebar-bottom-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sidebar.collapsed .sidebar-bottom-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    /* Main Content */
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .page-pad {
+      padding: 24px 28px 40px;
+      max-width: 1240px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .page-header {
       display: flex;
       flex-wrap: wrap;
-      justify-content: space-between;
       align-items: center;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-      padding-bottom: 1.25rem;
-      border-bottom: 1px solid var(--border);
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
     }
-    .brand h1 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
-    .brand p { font-size: 0.85rem; color: var(--muted); margin-top: 0.2rem; }
-    .tabs { display: flex; gap: 0.5rem; }
-    .tab {
-      padding: 0.55rem 1rem;
-      border-radius: 8px;
+    .page-header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .page-header p { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Inputs */
+    .input, .search-input {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 4px;
       border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      cursor: pointer;
-      font-weight: 500;
-      font-size: 0.9rem;
+      background: var(--input-bg);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
     }
-    .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .status-strip {
+    .input:focus, .search-input:focus {
+      border-color: var(--primary);
+    }
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 9px;
+      width: 14px;
+      height: 14px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .search-input { padding-left: 28px; width: 220px; }
+
+    /* Status dot & badges */
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      display: inline-block;
+      flex-shrink: 0;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--success); }
+    .dot.warn { background: var(--warning); animation: pulse 1.6s infinite; }
+    .dot.err { background: var(--danger); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--alpha-8);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--success); background: rgba(34, 197, 94, 0.12); }
+    .badge.warn { color: var(--warning); background: rgba(245, 158, 11, 0.12); }
+    .badge.err { color: var(--danger); background: rgba(239, 68, 68, 0.12); }
+
+    /* Summary Metrics */
+    .metrics-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 0.85rem;
-      margin-bottom: 1.5rem;
+      gap: 12px;
+      margin-bottom: 20px;
     }
-    .pill-card {
-      background: var(--surface);
+    .metric-card {
+      background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.9rem 1.1rem;
+      border-radius: 8px;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: 6px;
     }
-    .pill-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-    .pill-val { font-size: 0.92rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
-    .dot.ok { background: var(--ok); }
-    .dot.warn { background: var(--warn); }
-    .dot.err { background: var(--danger); }
-    .create-bar {
+    .metric-top {
       display: flex;
-      gap: 0.75rem;
-      margin-bottom: 1.5rem;
-      background: var(--surface);
-      padding: 1rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
     }
-    input[type="text"], input[type="password"] {
-      width: 100%;
-      padding: 0.65rem 0.9rem;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 0.92rem;
-    }
-    button {
-      padding: 0.65rem 1.15rem;
-      border-radius: 7px;
-      border: none;
-      background: var(--accent);
-      color: #fff;
+    .metric-val {
+      font-size: 16px;
       font-weight: 600;
-      font-size: 0.9rem;
-      cursor: pointer;
-      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    button:hover { background: var(--accent-hover); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-ghost { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
-    .btn-ghost:hover { background: var(--border); }
-    .btn-danger { background: transparent; color: var(--danger); border: 1px solid rgba(239,68,68,0.45); }
-    .btn-danger:hover { background: var(--danger); color: #fff; }
-    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
-    .card {
-      background: var(--surface);
+    .metric-sub { font-size: 12px; color: var(--muted); }
+    .metric-sub a { color: var(--primary); text-decoration: none; font-weight: 500; }
+    .metric-sub a:hover { text-decoration: underline; }
+
+    /* Project Cards */
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 14px;
+    }
+    .project-card {
+      background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
+      border-radius: 8px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 0.7rem;
+      gap: 12px;
+      transition: border-color 140ms;
     }
-    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
-    .card h2 { font-size: 1.1rem; font-weight: 600; }
-    .badge {
-      font-size: 0.75rem;
-      padding: 0.2rem 0.55rem;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
+    .project-card:hover { border-color: var(--alpha-16); }
+    .p-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .p-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .p-title { font-size: 15px; font-weight: 600; }
+    .slug-chip {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--alpha-8);
       color: var(--muted);
     }
-    .badge.ok { color: var(--ok); border-color: rgba(16,185,129,0.4); }
-    .badge.warn { color: var(--warn); border-color: rgba(245,158,11,0.4); }
-    .kv { font-size: 0.83rem; color: var(--muted); word-break: break-all; line-height: 1.45; }
-    .kv code {
-      background: var(--bg);
-      padding: 0.12rem 0.4rem;
-      border-radius: 4px;
-      color: #e2e8f0;
-      font-size: 0.8rem;
-    }
-    .actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 0.65rem; }
-    .actions a {
-      flex: 1;
-      text-align: center;
-      text-decoration: none;
-      padding: 0.55rem 0.75rem;
-      border-radius: 7px;
-      background: var(--accent);
-      color: #fff;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-    .actions button { padding: 0.55rem 0.75rem; font-size: 0.82rem; }
-    .settings-panel {
-      background: var(--surface);
+
+    .cred-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border-radius: 6px;
+      background: var(--page);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.5rem;
-      display: none;
     }
-    .settings-grid {
+    .cred-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .cred-k { color: var(--muted); min-width: 84px; flex-shrink: 0; }
+    .cred-v {
+      font-family: var(--font-mono);
+      color: var(--fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      text-align: right;
+    }
+    .cred-v a { color: var(--primary); text-decoration: none; }
+    .cred-v a:hover { text-decoration: underline; }
+    .cred-btns { display: inline-flex; gap: 2px; flex-shrink: 0; }
+    .mini-icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 1rem;
-      margin-bottom: 1.25rem;
+      place-items: center;
+      cursor: pointer;
     }
-    .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.35rem; }
-    .section-h { font-size: 1rem; font-weight: 600; margin: 1rem 0 0.75rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
-    .alert { padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem; display: none; }
-    .alert.err { display: block; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; }
-    .alert.ok { display: block; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.4); color: #6ee7b7; }
-    .empty { text-align: center; padding: 3rem 1rem; color: var(--muted); border: 1px dashed var(--border); border-radius: 12px; }
+    .mini-icon-btn:hover { background: var(--alpha-8); color: var(--fg); }
+    .mini-icon-btn svg { width: 13px; height: 13px; }
+
+    .p-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+    .p-actions .btn-studio { flex: 1; }
+
+    /* Studio Embedded View */
+    .studio-view {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      height: 100%;
+      min-height: 0;
+    }
+    .studio-view.active { display: flex; }
+    .studio-bar {
+      height: 40px;
+      min-height: 40px;
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 10px;
+    }
+    .studio-url-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--page);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 420px;
+    }
+    .studio-frame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #161616;
+    }
+
+    /* Tables & Settings Panels */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .panel-desc {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .field .input { width: 100%; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--font-mono); }
+
+    /* Empty State */
+    .empty-state {
+      background: var(--card);
+      border: 1px dashed var(--alpha-16);
+      border-radius: 8px;
+      padding: 48px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin: 20px auto;
+      max-width: 480px;
+    }
+    .empty-state h3 { font-size: 15px; font-weight: 600; }
+    .empty-state p { font-size: 13px; color: var(--muted); }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-head h2 { font-size: 15px; font-weight: 600; }
+    .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .modal-foot {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--sidebar);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .preview-box {
+      background: var(--page);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .stack-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .code-block {
+      background: var(--page);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--fg);
+    }
+
+    /* Toasts */
+    .toast-stack {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 120;
+      max-width: 360px;
+    }
+    .toast-item {
+      position: relative;
+      overflow: hidden;
+      background: var(--toast);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .toast-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: var(--primary);
+      transform-origin: left;
+      animation: toastProgress 3.5s linear forwards;
+    }
+    .toast-item.err .toast-progress { background: var(--danger); }
+    @keyframes toastProgress {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+    .hidden-mobile { display: inline-flex; }
+    @media (max-width: 720px) {
+      .hidden-mobile { display: none; }
+      .projects-grid { grid-template-columns: 1fr; }
+      .page-pad { padding: 16px; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <h1>InsForgeOS — Control Plane</h1>
-        <p>Orchestration multi-projets autonome sur Coolify (PostgreSQL + PostgREST + Deno + S3)</p>
+  <div class="app-shell">
+    <!-- TOP HEADER (48px) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="brand-btn" onclick="navigate('projects')" title="InsForgeOS Projects">
+          <img id="brandLogo" src="/assets/insforge_dark.svg" alt="InsForge" class="brand-logo" />
+        </button>
+        <span class="crumb-sep hidden-mobile">/</span>
+        <span class="org-badge hidden-mobile">InsForgeOS</span>
+        <span class="crumb-sep">/</span>
+        <div class="switcher-wrap">
+          <button class="switcher-btn" id="switcherBtn" onclick="toggleSwitcher(event)">
+            <span class="dot" id="switcherDot"></span>
+            <span class="switcher-name" id="switcherLabel">All Projects</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="switcher-menu" id="switcherMenu"></div>
+        </div>
       </div>
-      <div class="tabs">
-        <button class="tab active" id="tabProjects" onclick="switchTab('projects')">Projets (<span id="count">0</span>)</button>
-        <button class="tab" id="tabSettings" onclick="switchTab('settings')">Stockage S3 & Variables</button>
+
+      <div class="topbar-right">
+        <button class="infra-pill hidden-mobile" onclick="navigate('health')" title="System Health">
+          <span class="dot" id="topDot"></span>
+          <span id="topInfraText">Connecting...</span>
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="openCreateModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>New Project</span>
+        </button>
+        <div class="sep-v"></div>
+        <button class="btn btn-ghost btn-icon-sm" id="themeBtn" onclick="toggleTheme()" title="Toggle Theme">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+        </button>
+        <div class="avatar-pill hidden-mobile">
+          <div class="avatar-circle">AD</div>
+          <div class="avatar-meta">
+            <div class="t1">Admin</div>
+            <div class="t2">Coolify Owner</div>
+          </div>
+        </div>
       </div>
     </header>
 
-    <div class="status-strip">
-      <div class="pill-card">
-        <span class="pill-title">API Coolify</span>
-        <span class="pill-val"><span class="dot" id="dotCoolify"></span><span id="txtCoolify">Vérification...</span></span>
-      </div>
-      <div class="pill-card">
-        <span class="pill-title">Volume Control Plane</span>
-        <span class="pill-val"><span class="dot" id="dotVol"></span><span id="txtVol">/app/data</span></span>
-      </div>
-      <div class="pill-card">
-        <span class="pill-title">Stockage Objet S3 (RustFS S3)</span>
-        <span class="pill-val"><span class="dot" id="dotS3"></span><span id="txtS3">Vérification...</span></span>
-      </div>
-    </div>
+    <!-- WORKSPACE BODY -->
+    <div class="workspace-body">
+      <!-- LEFT SIDEBAR -->
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav-list">
+          <button class="nav-item active" data-view="projects" onclick="navigate('projects')" title="Projects">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            <span class="nav-label">Projects</span>
+            <span class="nav-badge" id="navProjectCount">0</span>
+          </button>
+          <button class="nav-item" data-view="studio" onclick="navigate('studio')" title="Studio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-9 4.5 9 4.5 9-4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+            <span class="nav-label">Studio</span>
+          </button>
+          <button class="nav-item" data-view="storage" onclick="navigate('storage')" title="S3 Storage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+            <span class="nav-label">S3 Storage</span>
+          </button>
+          <button class="nav-item" data-view="variables" onclick="navigate('variables')" title="Global Variables">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="nav-label">Global Variables</span>
+          </button>
+        </nav>
 
-    <div id="alertBox" class="alert"></div>
-
-    <!-- PROJECTS VIEW -->
-    <div id="viewProjects">
-      <form class="create-bar" id="createForm">
-        <input type="text" id="projectName" placeholder="Nom du nouveau projet (ex: SaaS CRM, E-commerce IA...)" required />
-        <button type="submit" id="createBtn">+ Créer un projet InsForge</button>
-        <button type="button" class="btn-ghost" onclick="loadProjects(true)">Actualiser</button>
-      </form>
-      <div id="projectsGrid" class="grid"></div>
-    </div>
-
-    <!-- SETTINGS VIEW -->
-    <div id="viewSettings" class="settings-panel">
-      <form id="settingsForm">
-        <div class="section-h">Stockage Objet S3 Partagé (Auto-Bucket par projet)</div>
-        <div class="settings-grid">
-          <div class="field">
-            <label>S3 Endpoint URL (RustFS S3 / MinIO / R2 / AWS)</label>
-            <input type="text" name="s3EndpointUrl" placeholder="https://s3insforgeos.coolify.dallico.com" />
-          </div>
-          <div class="field">
-            <label>Console S3 URL (optionnel)</label>
-            <input type="text" name="s3ConsoleUrl" placeholder="https://minioinsforgeos.coolify.dallico.com/rustfs/console/" />
-          </div>
-          <div class="field">
-            <label>S3 Region</label>
-            <input type="text" name="s3Region" placeholder="us-east-1" />
-          </div>
-          <div class="field">
-            <label>S3 Access Key ID</label>
-            <input type="text" name="s3AccessKeyId" />
-          </div>
-          <div class="field">
-            <label>S3 Secret Access Key</label>
-            <input type="password" name="s3SecretAccessKey" />
-          </div>
-          <div class="field">
-            <label>Taille max fichier (octets)</label>
-            <input type="text" name="maxFileSize" placeholder="104857600" />
+        <div class="sidebar-bottom">
+          <div class="sidebar-bottom-row">
+            <button class="nav-item" data-view="health" onclick="navigate('health')" title="System Health">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+              <span class="nav-label">System Health</span>
+            </button>
+            <button class="btn btn-ghost btn-icon-sm" id="collapseBtn" onclick="toggleSidebar()" title="Collapse / Expand">
+              <svg id="collapseIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+            </button>
           </div>
         </div>
+      </aside>
 
-        <div class="section-h">IA, OAuth & Intégrations par défaut (injectées dans chaque nouveau projet)</div>
-        <div class="settings-grid">
-          <div class="field">
-            <label>OPENROUTER_API_KEY</label>
-            <input type="password" name="openrouterApiKey" />
+      <!-- MAIN AREA -->
+      <main class="main-area">
+        <!-- VIEW 1: PROJECTS -->
+        <section id="view-projects" class="view active">
+          <div class="page-pad">
+            <div class="page-header">
+              <div>
+                <h1>Projects</h1>
+                <p>Orchestration multi-projets autonome sur Coolify (PostgreSQL + PostgREST + Deno + RustFS S3)</p>
+              </div>
+              <div class="toolbar-actions">
+                <div class="search-box">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="searchProjects" type="text" class="search-input" placeholder="Filter projects..." oninput="renderProjects()" />
+                </div>
+                <button class="btn btn-secondary" onclick="refreshAll()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                  <span>Refresh</span>
+                </button>
+                <button class="btn btn-primary" onclick="openCreateModal()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                  <span>New Project</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-card">
+                <div class="metric-top"><span>Active Projects</span><span>Coolify Stacks</span></div>
+                <div class="metric-val" id="metricCount">0</div>
+                <div class="metric-sub" id="metricDomain">Base domain: coolify.dallico.com</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-top"><span>Coolify Engine</span><span>Control Plane</span></div>
+                <div class="metric-val"><span class="dot" id="metricCoolifyDot"></span><span id="metricCoolifyVal">Checking...</span></div>
+                <div class="metric-sub" id="metricVolSub">Persistent volume: /app/data</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-top"><span>RustFS S3 Storage</span><span>Auto-Bucket</span></div>
+                <div class="metric-val"><span class="dot" id="metricS3Dot"></span><span id="metricS3Val">Checking...</span></div>
+                <div class="metric-sub" id="metricS3Sub">Checking console...</div>
+              </div>
+            </div>
+
+            <div id="projectsGrid" class="projects-grid"></div>
           </div>
-          <div class="field">
-            <label>GOOGLE_CLIENT_ID</label>
-            <input type="text" name="googleClientId" />
+        </section>
+
+        <!-- VIEW 2: STUDIO (EMBEDDED IFRAME) -->
+        <section id="view-studio" class="studio-view">
+          <div id="studioToolbar" class="studio-bar" style="display:none">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0">
+              <span class="badge ok"><span class="dot ok"></span><span id="studioProjName">Project</span></span>
+              <span class="studio-url-pill" id="studioUrlPill"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="btn btn-secondary btn-sm" onclick="copyActiveAdminPassword()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                <span>Copy admin password</span>
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick="openConnectModal(activeSlug)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+                <span>Connect</span>
+              </button>
+              <button class="btn btn-ghost btn-sm" onclick="reloadStudio()">Reload</button>
+              <a id="studioExternalLink" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Tab ↗</a>
+            </div>
           </div>
-          <div class="field">
-            <label>GOOGLE_CLIENT_SECRET</label>
-            <input type="password" name="googleClientSecret" />
+          <iframe id="studioFrame" class="studio-frame" style="display:none" title="InsForge Studio"></iframe>
+          <div id="studioEmpty" class="page-pad" style="display:none"></div>
+        </section>
+
+        <!-- VIEW 3: S3 STORAGE -->
+        <section id="view-storage" class="view">
+          <div class="page-pad">
+            <div class="page-header">
+              <div>
+                <h1>RustFS S3 Object Storage</h1>
+                <p>Stockage objet partagé avec création automatique d'un bucket isolé par projet</p>
+              </div>
+              <div class="toolbar-actions">
+                <a id="s3ConsoleBtn" href="https://minioinsforgeos.coolify.dallico.com/rustfs/console/" target="_blank" rel="noopener" class="btn btn-primary">
+                  Open RustFS Console ↗
+                </a>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-title">Connection & Credentials</div>
+              <div class="panel-desc">Chaque projet InsForge utilise cet endpoint S3 en mode proxy (<span class="mono">/storage/v1/s3</span>)</div>
+              <div class="cred-list" id="s3CredList"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-title">Project Buckets</div>
+              <div class="panel-desc">Buckets provisionnés automatiquement dans RustFS S3</div>
+              <div style="overflow-x:auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Project</th>
+                      <th>Slug</th>
+                      <th>Bucket Name</th>
+                      <th>Endpoint</th>
+                      <th>Created</th>
+                    </tr>
+                  </thead>
+                  <tbody id="s3BucketsBody"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
-          <div class="field">
-            <label>GITHUB_CLIENT_ID</label>
-            <input type="text" name="githubClientId" />
+        </section>
+
+        <!-- VIEW 4: GLOBAL VARIABLES -->
+        <section id="view-variables" class="view">
+          <div class="page-pad">
+            <div class="page-header">
+              <div>
+                <h1>Global Variables</h1>
+                <p>Variables par défaut sauvegardées dans <span class="mono">/app/data/settings.json</span> et injectées dans chaque nouveau projet</p>
+              </div>
+            </div>
+
+            <form id="settingsForm">
+              <div class="panel">
+                <div class="panel-title">RustFS S3 & Storage Limits</div>
+                <div class="panel-desc">Paramètres S3 partagés pour le provisioning automatique des buckets</div>
+                <div class="form-grid">
+                  <div class="field"><label>S3 Endpoint URL</label><input class="input mono" type="text" name="s3EndpointUrl" placeholder="https://s3insforgeos.coolify.dallico.com" /></div>
+                  <div class="field"><label>RustFS S3 Console URL</label><input class="input mono" type="text" name="s3ConsoleUrl" placeholder="https://minioinsforgeos.coolify.dallico.com/rustfs/console/" /></div>
+                  <div class="field"><label>S3 Region</label><input class="input mono" type="text" name="s3Region" placeholder="us-east-1" /></div>
+                  <div class="field"><label>S3 Access Key ID</label><input class="input mono" type="text" name="s3AccessKeyId" /></div>
+                  <div class="field"><label>S3 Secret Access Key</label><input class="input mono" type="password" name="s3SecretAccessKey" /></div>
+                  <div class="field"><label>MAX_FILE_SIZE (bytes)</label><input class="input mono" type="text" name="maxFileSize" placeholder="104857600" /></div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-title">AI Gateway & OAuth Providers</div>
+                <div class="panel-desc">Clés OpenRouter, Google, GitHub et Discord</div>
+                <div class="form-grid">
+                  <div class="field"><label>OPENROUTER_API_KEY</label><input class="input mono" type="password" name="openrouterApiKey" /></div>
+                  <div class="field"><label>GOOGLE_CLIENT_ID</label><input class="input mono" type="text" name="googleClientId" /></div>
+                  <div class="field"><label>GOOGLE_CLIENT_SECRET</label><input class="input mono" type="password" name="googleClientSecret" /></div>
+                  <div class="field"><label>GITHUB_CLIENT_ID</label><input class="input mono" type="text" name="githubClientId" /></div>
+                  <div class="field"><label>GITHUB_CLIENT_SECRET</label><input class="input mono" type="password" name="githubClientSecret" /></div>
+                  <div class="field"><label>DISCORD_CLIENT_ID</label><input class="input mono" type="text" name="discordClientId" /></div>
+                  <div class="field"><label>DISCORD_CLIENT_SECRET</label><input class="input mono" type="password" name="discordClientSecret" /></div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-title">Payments & External Deployments</div>
+                <div class="panel-desc">Stripe et Vercel</div>
+                <div class="form-grid">
+                  <div class="field"><label>STRIPE_TEST_SECRET_KEY</label><input class="input mono" type="password" name="stripeTestSecretKey" /></div>
+                  <div class="field"><label>STRIPE_LIVE_SECRET_KEY</label><input class="input mono" type="password" name="stripeLiveSecretKey" /></div>
+                  <div class="field"><label>VERCEL_TOKEN</label><input class="input mono" type="password" name="vercelToken" /></div>
+                  <div class="field"><label>VERCEL_TEAM_ID</label><input class="input mono" type="text" name="vercelTeamId" /></div>
+                  <div class="field"><label>VERCEL_PROJECT_ID</label><input class="input mono" type="text" name="vercelProjectId" /></div>
+                </div>
+              </div>
+
+              <div style="display:flex;justify-content:flex-end">
+                <button type="submit" class="btn btn-primary btn-lg" id="saveSettingsBtn">Save Global Variables</button>
+              </div>
+            </form>
           </div>
-          <div class="field">
-            <label>GITHUB_CLIENT_SECRET</label>
-            <input type="password" name="githubClientSecret" />
+        </section>
+
+        <!-- VIEW 5: SYSTEM HEALTH -->
+        <section id="view-health" class="view">
+          <div class="page-pad">
+            <div class="page-header">
+              <div>
+                <h1>System Health</h1>
+                <p>Diagnostic temps réel de l'infrastructure Coolify, du volume persistant et de RustFS S3</p>
+              </div>
+              <button class="btn btn-secondary" onclick="loadSystem()">Run Healthcheck</button>
+            </div>
+            <div class="panel">
+              <div class="panel-title">Live Infrastructure Report (<span class="mono">/api/system</span>)</div>
+              <div class="panel-desc">Vérification directe Coolify API v4.7.10, écriture disque et signature AWS4 S3</div>
+              <pre id="healthJson" class="code-block">Loading...</pre>
+            </div>
           </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- CREATE PROJECT MODAL -->
+  <div class="modal-backdrop" id="createModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Create New InsForge Project</h2>
+        <button class="btn btn-ghost btn-icon-sm" onclick="closeModal('createModal')">✕</button>
+      </div>
+      <form id="createForm">
+        <div class="modal-body">
           <div class="field">
-            <label>STRIPE_TEST_SECRET_KEY</label>
-            <input type="password" name="stripeTestSecretKey" />
+            <label>Project Name</label>
+            <input id="newProjectName" class="input" type="text" placeholder="e.g. CRM Agent, SaaS Analytics..." required oninput="updateCreatePreview()" />
           </div>
-          <div class="field">
-            <label>STRIPE_LIVE_SECRET_KEY</label>
-            <input type="password" name="stripeLiveSecretKey" />
-          </div>
-          <div class="field">
-            <label>VERCEL_TOKEN</label>
-            <input type="password" name="vercelToken" />
+          <div class="preview-box">
+            <div><span style="color:var(--muted)">Domain URL:</span> <span class="mono" id="previewUrl">https://insforge-my-project.coolify.dallico.com</span></div>
+            <div><span style="color:var(--muted)">RustFS S3 Bucket:</span> <span class="mono" id="previewBucket">insforge-my-project</span></div>
+            <div class="stack-chips">
+              <span class="badge ok">PostgreSQL 15</span>
+              <span class="badge ok">PostgREST v12</span>
+              <span class="badge ok">InsForge OSS</span>
+              <span class="badge ok">Deno Runtime</span>
+              <span class="badge ok">RustFS S3 Bucket</span>
+            </div>
           </div>
         </div>
-
-        <button type="submit">Enregistrer la configuration globale</button>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('createModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="createSubmitBtn">Provision on Coolify</button>
+        </div>
       </form>
     </div>
   </div>
 
+  <!-- CONNECT PROJECT MODAL -->
+  <div class="modal-backdrop" id="connectModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="connectModalTitle">Connect Project</h2>
+        <button class="btn btn-ghost btn-icon-sm" onclick="closeModal('connectModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <span style="font-size:12px;font-weight:600;color:var(--muted)">.env / SDK Configuration</span>
+            <button class="btn btn-secondary btn-sm" onclick="copyTextById('connectEnvCode')">Copy .env</button>
+          </div>
+          <pre id="connectEnvCode" class="code-block"></pre>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <span style="font-size:12px;font-weight:600;color:var(--muted)">CLI / MCP Quick Connect</span>
+            <button class="btn btn-secondary btn-sm" onclick="copyTextById('connectMcpCode')">Copy MCP</button>
+          </div>
+          <pre id="connectMcpCode" class="code-block"></pre>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary" onclick="closeModal('connectModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE CONFIRM MODAL -->
+  <div class="modal-backdrop" id="deleteModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Delete Project</h2>
+        <button class="btn btn-ghost btn-icon-sm" onclick="closeModal('deleteModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13.5px;line-height:1.5">
+          Voulez-vous supprimer définitivement <strong id="deleteProjName"></strong> (<span class="mono" id="deleteProjSlug"></span>) ?
+        </p>
+        <p style="font-size:12.5px;color:var(--danger)">
+          Cette action supprime les conteneurs Docker, réseaux et volumes associés sur Coolify.
+        </p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary" onclick="closeModal('deleteModal')">Cancel</button>
+        <button class="btn btn-destructive" id="confirmDeleteBtn" onclick="confirmDeleteProject()">Delete Project</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST STACK -->
+  <div class="toast-stack" id="toastStack"></div>
+
   <script>
-    const alertBox = document.getElementById('alertBox');
-    function showAlert(msg, type = 'err') {
-      if (!msg) { alertBox.className = 'alert'; alertBox.textContent = ''; return; }
-      alertBox.className = 'alert ' + type;
-      alertBox.textContent = msg;
+    let projects = [];
+    let systemInfo = null;
+    let globalSettings = null;
+    let currentView = 'projects';
+    let activeSlug = localStorage.getItem('insforgeos-active-slug') || null;
+    let pendingDeleteSlug = null;
+    const revealedKeys = new Set();
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function toast(message, type = 'ok') {
+      const stack = document.getElementById('toastStack');
+      const el = document.createElement('div');
+      el.className = 'toast-item ' + (type === 'err' ? 'err' : 'ok');
+      el.innerHTML = `<span class="dot ${type === 'err' ? 'err' : 'ok'}"></span><span style="flex:1">${esc(message)}</span><div class="toast-progress"></div>`;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 3600);
     }
 
-    window.switchTab = (tab) => {
-      document.getElementById('tabProjects').classList.toggle('active', tab === 'projects');
-      document.getElementById('tabSettings').classList.toggle('active', tab === 'settings');
-      document.getElementById('viewProjects').style.display = tab === 'projects' ? 'block' : 'none';
-      document.getElementById('viewSettings').style.display = tab === 'settings' ? 'block' : 'none';
+    async function copyValue(val, label = 'Copied to clipboard') {
+      try {
+        await navigator.clipboard.writeText(val);
+        toast(label);
+      } catch {
+        toast('Clipboard permission denied', 'err');
+      }
+    }
+
+    window.copyTextById = (id) => {
+      const el = document.getElementById(id);
+      if (el) copyValue(el.textContent, 'Configuration copied');
     };
 
+    /* Theme */
+    function applyTheme(theme) {
+      const isDark = theme !== 'light';
+      document.documentElement.classList.toggle('dark', isDark);
+      localStorage.setItem('insforgeos-theme', isDark ? 'dark' : 'light');
+      document.getElementById('brandLogo').src = isDark ? '/assets/insforge_dark.svg' : '/assets/insforge_light.svg';
+      document.getElementById('themeIcon').innerHTML = isDark
+        ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+        : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+    }
+    window.toggleTheme = () => {
+      applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
+    };
+
+    /* Sidebar Collapse */
+    function applySidebar(collapsed) {
+      const sb = document.getElementById('sidebar');
+      sb.classList.toggle('collapsed', collapsed);
+      localStorage.setItem('insforgeos-sidebar-collapsed', collapsed ? '1' : '0');
+      document.getElementById('collapseIcon').innerHTML = collapsed
+        ? '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>'
+        : '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>';
+    }
+    window.toggleSidebar = () => {
+      applySidebar(!document.getElementById('sidebar').classList.contains('collapsed'));
+    };
+
+    /* Navigation */
+    window.navigate = (view) => {
+      currentView = view;
+      document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.view === view);
+      });
+      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+      const studioEl = document.getElementById('view-studio');
+      studioEl.classList.remove('active');
+
+      if (view === 'studio') {
+        studioEl.classList.add('active');
+        renderStudio();
+      } else {
+        const target = document.getElementById(`view-${view}`);
+        if (target) target.classList.add('active');
+      }
+      updateSwitcher();
+    };
+
+    /* Switcher */
+    window.toggleSwitcher = (e) => {
+      e.stopPropagation();
+      document.getElementById('switcherMenu').classList.toggle('open');
+    };
+    document.addEventListener('click', () => {
+      document.getElementById('switcherMenu').classList.remove('open');
+    });
+
+    function updateSwitcher() {
+      const active = projects.find((p) => p.slug === activeSlug) || projects[0] || null;
+      if (!activeSlug && active) activeSlug = active.slug;
+
+      const labelEl = document.getElementById('switcherLabel');
+      const dotEl = document.getElementById('switcherDot');
+      if (currentView === 'studio' && active) {
+        labelEl.textContent = active.name;
+        const ok = (active.status || '').startsWith('running');
+        dotEl.className = 'dot ' + (ok ? 'ok' : 'warn');
+      } else {
+        labelEl.textContent = active ? `All Projects (${projects.length})` : 'All Projects';
+        dotEl.className = 'dot ok';
+      }
+
+      const menu = document.getElementById('switcherMenu');
+      const itemsHtml = projects.map((p) => {
+        const isOk = (p.status || '').startsWith('running');
+        const isSel = p.slug === activeSlug && currentView === 'studio';
+        return `
+          <button class="switcher-item ${isSel ? 'active' : ''}" onclick="openInStudio('${esc(p.slug)}')">
+            <span style="display:flex;align-items:center;gap:8px;min-width:0">
+              <span class="dot ${isOk ? 'ok' : 'warn'}"></span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
+            </span>
+            <span class="slug-chip">${esc(p.slug)}</span>
+          </button>
+        `;
+      }).join('');
+
+      menu.innerHTML = `
+        <div class="switcher-label">Control Plane</div>
+        <button class="switcher-item ${currentView === 'projects' ? 'active' : ''}" onclick="navigate('projects')">
+          <span>All Projects</span>
+          <span class="nav-badge">${projects.length}</span>
+        </button>
+        <div class="switcher-divider"></div>
+        <div class="switcher-label">InsForge Instances</div>
+        ${itemsHtml || '<div style="padding:6px 8px;font-size:12px;color:var(--muted)">No projects yet</div>'}
+        <div class="switcher-divider"></div>
+        <button class="switcher-item" style="color:var(--primary);font-weight:500" onclick="openCreateModal()">
+          <span>+ Create new project</span>
+        </button>
+      `;
+    }
+
+    window.openInStudio = (slug) => {
+      activeSlug = slug;
+      localStorage.setItem('insforgeos-active-slug', slug);
+      navigate('studio');
+    };
+
+    function renderStudio() {
+      const p = projects.find((x) => x.slug === activeSlug) || projects[0];
+      const bar = document.getElementById('studioToolbar');
+      const frame = document.getElementById('studioFrame');
+      const empty = document.getElementById('studioEmpty');
+
+      if (!p) {
+        bar.style.display = 'none';
+        frame.style.display = 'none';
+        empty.style.display = 'block';
+        empty.innerHTML = `
+          <div class="empty-state">
+            <h3>Aucun projet actif</h3>
+            <p>Créez votre premier projet InsForge pour l'ouvrir directement dans le Studio intégré.</p>
+            <button class="btn btn-primary" onclick="openCreateModal()">+ New Project</button>
+          </div>
+        `;
+        return;
+      }
+
+      activeSlug = p.slug;
+      const url = p.resolvedUrl || p.domainUrl;
+      bar.style.display = 'flex';
+      frame.style.display = 'block';
+      empty.style.display = 'none';
+      document.getElementById('studioProjName').textContent = p.name;
+      document.getElementById('studioUrlPill').textContent = url;
+      document.getElementById('studioExternalLink').href = url;
+      if (frame.dataset.loadedSlug !== p.slug || frame.src !== url) {
+        frame.dataset.loadedSlug = p.slug;
+        frame.src = url;
+      }
+    }
+
+    window.reloadStudio = () => {
+      const frame = document.getElementById('studioFrame');
+      if (frame && frame.src) frame.src = frame.src;
+    };
+
+    window.copyActiveAdminPassword = () => {
+      const p = projects.find((x) => x.slug === activeSlug);
+      if (p) copyValue(p.rootAdminPassword, 'Admin password copied');
+    };
+
+    /* System & Settings */
     async function loadSystem() {
       try {
         const res = await fetch('/api/system');
-        const sys = await res.json();
-        const dc = document.getElementById('dotCoolify');
-        const tc = document.getElementById('txtCoolify');
-        dc.className = 'dot ' + (sys.coolify?.ok ? 'ok' : 'err');
-        tc.textContent = sys.coolify?.ok ? `Connecté (v${sys.coolify.version})` : `Erreur (${sys.coolify?.error || 'off'})`;
+        systemInfo = await res.json();
+        document.getElementById('healthJson').textContent = JSON.stringify(systemInfo, null, 2);
 
-        const dv = document.getElementById('dotVol');
-        const tv = document.getElementById('txtVol');
-        dv.className = 'dot ' + (sys.persistentStorage?.writable ? 'ok' : 'err');
-        tv.textContent = sys.persistentStorage?.writable ? `${sys.persistentStorage.path} (persistant)` : 'Non accessible';
+        const cOk = Boolean(systemInfo.coolify?.ok);
+        const sOk = Boolean(systemInfo.s3?.reachable);
+        document.getElementById('topDot').className = 'dot ' + (cOk && sOk ? 'ok' : cOk ? 'warn' : 'err');
+        document.getElementById('topInfraText').textContent = cOk
+          ? `Coolify v${systemInfo.coolify.version} • ${sOk ? 'S3 Ready' : 'Local Vol'}`
+          : 'Coolify Offline';
 
-        const ds = document.getElementById('dotS3');
-        const ts = document.getElementById('txtS3');
-        if (sys.s3?.reachable) {
-          ds.className = 'dot ok';
-          ts.innerHTML = sys.s3.consoleUrl
-            ? `Actif — <a href="${sys.s3.consoleUrl}" target="_blank" style="color:#60a5fa">Console RustFS S3</a>`
-            : 'Actif (Auto-bucket S3)';
-        } else if (sys.s3?.configured) {
-          ds.className = 'dot warn';
-          ts.textContent = `Configuré (${sys.s3.detail || 'démarrage...'})`;
-        } else {
-          ds.className = 'dot warn';
-          ts.textContent = 'Volumes Docker locaux';
-        }
+        document.getElementById('metricDomain').textContent = `Base domain: ${systemInfo.baseDomain}`;
+        document.getElementById('metricCoolifyDot').className = 'dot ' + (cOk ? 'ok' : 'err');
+        document.getElementById('metricCoolifyVal').textContent = cOk ? `Connected (v${systemInfo.coolify.version})` : 'Error';
+        document.getElementById('metricVolSub').textContent = systemInfo.persistentStorage?.writable
+          ? `${systemInfo.persistentStorage.path} (writable)`
+          : `${systemInfo.persistentStorage?.path || '/app/data'} (read-only)`;
+
+        document.getElementById('metricS3Dot').className = 'dot ' + (sOk ? 'ok' : 'warn');
+        document.getElementById('metricS3Val').textContent = sOk ? 'Active (RustFS S3)' : 'Standby / Local';
+        const cUrl = systemInfo.s3?.consoleUrl;
+        document.getElementById('metricS3Sub').innerHTML = cUrl
+          ? `<a href="${esc(cUrl)}" target="_blank" rel="noopener">Open RustFS Console ↗</a>`
+          : 'No S3 console configured';
+
+        if (cUrl) document.getElementById('s3ConsoleBtn').href = cUrl;
+        renderS3View();
       } catch {}
     }
 
+    async function loadSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        globalSettings = data.settings || {};
+        const form = document.getElementById('settingsForm');
+        for (const [k, v] of Object.entries(globalSettings)) {
+          if (form.elements[k]) form.elements[k].value = v ?? '';
+        }
+        renderS3View();
+      } catch {}
+    }
+
+    function renderS3View() {
+      const list = document.getElementById('s3CredList');
+      const ep = globalSettings?.s3EndpointUrl || systemInfo?.s3?.endpointUrl || '—';
+      const cu = globalSettings?.s3ConsoleUrl || systemInfo?.s3?.consoleUrl || '—';
+      const ak = globalSettings?.s3AccessKeyId || '—';
+      const sk = globalSettings?.s3SecretAccessKey || '';
+      const skShow = revealedKeys.has('s3-secret') ? sk : (sk ? '•'.repeat(20) : '—');
+
+      list.innerHTML = `
+        <div class="cred-row">
+          <span class="cred-k">S3 Endpoint</span>
+          <span class="cred-v">${esc(ep)}</span>
+          <div class="cred-btns">
+            <button class="mini-icon-btn" onclick="copyValue('${esc(ep)}','Endpoint copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </div>
+        </div>
+        <div class="cred-row">
+          <span class="cred-k">Console URL</span>
+          <span class="cred-v"><a href="${esc(cu)}" target="_blank" rel="noopener">${esc(cu)}</a></span>
+          <div class="cred-btns">
+            <button class="mini-icon-btn" onclick="copyValue('${esc(cu)}','Console URL copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </div>
+        </div>
+        <div class="cred-row">
+          <span class="cred-k">Access Key</span>
+          <span class="cred-v">${esc(ak)}</span>
+          <div class="cred-btns">
+            <button class="mini-icon-btn" onclick="copyValue('${esc(ak)}','Access Key copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </div>
+        </div>
+        <div class="cred-row">
+          <span class="cred-k">Secret Key</span>
+          <span class="cred-v">${esc(skShow)}</span>
+          <div class="cred-btns">
+            <button class="mini-icon-btn" onclick="toggleReveal('s3-secret')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            <button class="mini-icon-btn" onclick="copyValue('${esc(sk)}','Secret Key copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+          </div>
+        </div>
+      `;
+
+      const tbody = document.getElementById('s3BucketsBody');
+      tbody.innerHTML = projects.length
+        ? projects.map((p) => `
+          <tr>
+            <td><strong>${esc(p.name)}</strong></td>
+            <td class="mono">${esc(p.slug)}</td>
+            <td><span class="slug-chip">${esc(p.s3Bucket || 'local')}</span></td>
+            <td class="mono"><a href="${esc(p.resolvedUrl || p.domainUrl)}" target="_blank" style="color:var(--primary);text-decoration:none">${esc(p.resolvedUrl || p.domainUrl)}</a></td>
+            <td style="color:var(--muted)">${new Date(p.createdAt).toLocaleDateString('fr-FR')}</td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">No project buckets yet</td></tr>';
+    }
+
+    window.toggleReveal = (key) => {
+      if (revealedKeys.has(key)) revealedKeys.delete(key);
+      else revealedKeys.add(key);
+      renderProjects();
+      renderS3View();
+    };
+
+    /* Projects */
     async function loadProjects(live = true) {
       const res = await fetch('/api/projects' + (live ? '?live=1' : ''));
       const data = await res.json();
-      const projects = data.projects || [];
-      document.getElementById('count').textContent = projects.length;
+      projects = data.projects || [];
+      document.getElementById('navProjectCount').textContent = projects.length;
+      document.getElementById('metricCount').textContent = projects.length;
+      renderProjects();
+      renderS3View();
+      updateSwitcher();
+    }
+
+    function renderProjects() {
+      const q = (document.getElementById('searchProjects')?.value || '').toLowerCase().trim();
+      const filtered = q
+        ? projects.filter((p) => p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q))
+        : projects;
+
       const grid = document.getElementById('projectsGrid');
-      if (!projects.length) {
-        grid.innerHTML = `<div class="empty" style="grid-column:1/-1">Aucun projet pour le moment. Créez votre premier projet InsForge ci-dessus !</div>`;
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1">
+            <h3>${projects.length ? 'Aucun projet ne correspond à la recherche' : 'Aucun projet InsForge déployé'}</h3>
+            <p>${projects.length ? 'Essayez un autre mot-clé.' : 'Créez votre premier projet en 1 clic avec base PostgreSQL, PostgREST, Deno et bucket S3 dédié.'}</p>
+            ${projects.length ? '' : '<button class="btn btn-primary" onclick="openCreateModal()">+ New Project</button>'}
+          </div>
+        `;
         return;
       }
-      grid.innerHTML = projects.map(p => {
+
+      grid.innerHTML = filtered.map((p) => {
         const st = p.status || 'provisioning';
         const isRunning = st.startsWith('running');
-        const badgeCls = isRunning ? 'ok' : 'warn';
+        const badgeCls = isRunning ? 'ok' : st.includes('exited') ? 'warn' : 'warn';
         const url = p.resolvedUrl || p.domainUrl;
+        const admKey = `adm-${p.slug}`;
+        const pgKey = `pg-${p.slug}`;
+        const jwtKey = `jwt-${p.slug}`;
+
+        const admVal = revealedKeys.has(admKey) ? p.rootAdminPassword : '••••••••••••••••';
+        const pgVal = revealedKeys.has(pgKey) ? (p.postgresPassword || '') : '••••••••••••••••';
+        const jwtVal = revealedKeys.has(jwtKey) ? (p.jwtSecret || '') : '••••••••••••••••••••••••';
+
         return `
-          <div class="card">
-            <div class="card-head">
-              <h2>${p.name}</h2>
-              <span class="badge ${badgeCls}">${st}</span>
+          <div class="project-card">
+            <div class="p-head">
+              <div class="p-title-row">
+                <span class="p-title">${esc(p.name)}</span>
+                <span class="slug-chip">${esc(p.slug)}</span>
+              </div>
+              <span class="badge ${badgeCls}"><span class="dot ${isRunning ? 'ok' : 'warn'}"></span>${esc(st)}</span>
             </div>
-            <div class="kv">Slug : <code>${p.slug}</code></div>
-            <div class="kv">URL : <a href="${url}" target="_blank" style="color:#60a5fa">${url}</a></div>
-            <div class="kv">Bucket S3 : <code>${p.s3Bucket || 'local'}</code></div>
-            <div class="kv">Admin : <code>admin</code> / <code>${p.rootAdminPassword}</code></div>
-            <div class="kv">Postgres : <code>postgres</code> / <code>${p.postgresPassword || '***'}</code></div>
-            <div class="actions">
-              <a href="${url}" target="_blank" rel="noopener">Ouvrir Dashboard</a>
-              <button class="btn-ghost" onclick="redeployProject('${p.slug}')">Redéployer</button>
-              <button class="btn-danger" onclick="deleteProject('${p.slug}')">Supprimer</button>
+
+            <div class="cred-list">
+              <div class="cred-row">
+                <span class="cred-k">Endpoint</span>
+                <span class="cred-v"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></span>
+                <div class="cred-btns">
+                  <button class="mini-icon-btn" onclick="copyValue('${esc(url)}','URL copied')" title="Copy URL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+                </div>
+              </div>
+              <div class="cred-row">
+                <span class="cred-k">Admin (admin)</span>
+                <span class="cred-v">${esc(admVal)}</span>
+                <div class="cred-btns">
+                  <button class="mini-icon-btn" onclick="toggleReveal('${esc(admKey)}')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  <button class="mini-icon-btn" onclick="copyValue('${esc(p.rootAdminPassword)}','Admin password copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+                </div>
+              </div>
+              <div class="cred-row">
+                <span class="cred-k">Postgres</span>
+                <span class="cred-v">${esc(pgVal)}</span>
+                <div class="cred-btns">
+                  <button class="mini-icon-btn" onclick="toggleReveal('${esc(pgKey)}')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  <button class="mini-icon-btn" onclick="copyValue('${esc(p.postgresPassword || '')}','Postgres password copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+                </div>
+              </div>
+              <div class="cred-row">
+                <span class="cred-k">JWT Secret</span>
+                <span class="cred-v">${esc(jwtVal)}</span>
+                <div class="cred-btns">
+                  <button class="mini-icon-btn" onclick="toggleReveal('${esc(jwtKey)}')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                  <button class="mini-icon-btn" onclick="copyValue('${esc(p.jwtSecret || '')}','JWT Secret copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
+                </div>
+              </div>
+              <div class="cred-row">
+                <span class="cred-k">S3 Bucket</span>
+                <span class="cred-v"><span class="slug-chip">${esc(p.s3Bucket || 'local')}</span></span>
+              </div>
+            </div>
+
+            <div class="p-actions">
+              <button class="btn btn-primary btn-studio" onclick="openInStudio('${esc(p.slug)}')">Open in Studio</button>
+              <a class="btn btn-secondary btn-icon" href="${esc(url)}" target="_blank" rel="noopener" title="Open in New Tab">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+              </a>
+              <button class="btn btn-secondary btn-icon" onclick="openConnectModal('${esc(p.slug)}')" title="Connect SDK / MCP">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+              </button>
+              <button class="btn btn-secondary btn-icon" onclick="redeployProject('${esc(p.slug)}')" title="Redeploy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              </button>
+              <button class="btn btn-danger-ghost btn-icon" onclick="openDeleteModal('${esc(p.slug)}')" title="Delete Project">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
             </div>
           </div>
         `;
       }).join('');
     }
 
-    async function loadSettings() {
-      const res = await fetch('/api/settings');
-      const { settings } = await res.json();
-      const form = document.getElementById('settingsForm');
-      for (const [k, v] of Object.entries(settings || {})) {
-        if (form.elements[k]) form.elements[k].value = v ?? '';
+    /* Modals */
+    window.closeModal = (id) => document.getElementById(id).classList.remove('open');
+
+    window.openCreateModal = () => {
+      document.getElementById('newProjectName').value = '';
+      updateCreatePreview();
+      document.getElementById('createModal').classList.add('open');
+      setTimeout(() => document.getElementById('newProjectName').focus(), 50);
+    };
+
+    window.updateCreatePreview = () => {
+      const raw = document.getElementById('newProjectName').value || 'my-project';
+      const slug = raw.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'my-project';
+      const domain = systemInfo?.baseDomain || 'coolify.dallico.com';
+      document.getElementById('previewUrl').textContent = `https://insforge-${slug}.${domain}`;
+      document.getElementById('previewBucket').textContent = `insforge-${slug}`;
+    };
+
+    window.openConnectModal = (slug) => {
+      const p = projects.find((x) => x.slug === slug);
+      if (!p) return;
+      const url = p.resolvedUrl || p.domainUrl;
+      document.getElementById('connectModalTitle').textContent = `Connect — ${p.name}`;
+      document.getElementById('connectEnvCode').textContent =
+`INSFORGE_BASE_URL=${url}
+VITE_INSFORGE_URL=${url}
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=${p.rootAdminPassword}
+JWT_SECRET=${p.jwtSecret || ''}`;
+      document.getElementById('connectMcpCode').textContent =
+`{
+  "mcpServers": {
+    "insforge-${p.slug}": {
+      "command": "npx",
+      "args": ["-y", "@insforge/mcp@latest"],
+      "env": {
+        "API_BASE_URL": "${url}"
       }
     }
+  }
+}`;
+      document.getElementById('connectModal').classList.add('open');
+    };
+
+    window.openDeleteModal = (slug) => {
+      const p = projects.find((x) => x.slug === slug);
+      if (!p) return;
+      pendingDeleteSlug = slug;
+      document.getElementById('deleteProjName').textContent = p.name;
+      document.getElementById('deleteProjSlug').textContent = p.slug;
+      document.getElementById('deleteModal').classList.add('open');
+    };
+
+    window.confirmDeleteProject = async () => {
+      if (!pendingDeleteSlug) return;
+      const btn = document.getElementById('confirmDeleteBtn');
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+      try {
+        const res = await fetch(`/api/projects/${pendingDeleteSlug}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Delete failed');
+        if (activeSlug === pendingDeleteSlug) activeSlug = null;
+        closeModal('deleteModal');
+        toast(`Project "${pendingDeleteSlug}" deleted`);
+        await loadProjects(false);
+      } catch (err) {
+        toast(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Delete Project';
+        pendingDeleteSlug = null;
+      }
+    };
+
+    window.redeployProject = async (slug) => {
+      try {
+        const res = await fetch(`/api/projects/${slug}/redeploy`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Redeploy failed');
+        toast(`Redeploy queued for "${slug}"`);
+        await loadProjects(true);
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    };
 
     document.getElementById('createForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      showAlert('');
-      const input = document.getElementById('projectName');
-      const btn = document.getElementById('createBtn');
+      const btn = document.getElementById('createSubmitBtn');
+      const name = document.getElementById('newProjectName').value.trim();
+      if (!name) return;
       btn.disabled = true;
-      btn.textContent = 'Création bucket S3 & stack Coolify...';
+      btn.textContent = 'Provisioning on Coolify...';
       try {
         const res = await fetch('/api/projects', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: input.value })
+          body: JSON.stringify({ name })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur lors de la création');
-        input.value = '';
-        showAlert(`Projet "${data.project.name}" créé et déploiement lancé sur Coolify (1 à 2 min pour le premier démarrage).`, 'ok');
+        if (!res.ok) throw new Error(data.error || 'Provisioning failed');
+        closeModal('createModal');
+        toast(`Project "${data.project.name}" provisioned (bucket ${data.project.s3Bucket})`);
+        activeSlug = data.project.slug;
+        localStorage.setItem('insforgeos-active-slug', activeSlug);
         await loadProjects(true);
       } catch (err) {
-        showAlert(err.message, 'err');
+        toast(err.message, 'err');
       } finally {
         btn.disabled = false;
-        btn.textContent = '+ Créer un projet InsForge';
+        btn.textContent = 'Provision on Coolify';
       }
     });
 
     document.getElementById('settingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      showAlert('');
-      const fd = new FormData(e.target);
-      const body = Object.fromEntries(fd.entries());
-      const res = await fetch('/api/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      const data = await res.json();
-      if (!res.ok) { showAlert(data.error || 'Erreur', 'err'); return; }
-      showAlert('Configuration globale enregistrée dans /app/data/settings.json.', 'ok');
-      await loadSystem();
+      const btn = document.getElementById('saveSettingsBtn');
+      btn.disabled = true;
+      try {
+        const fd = new FormData(e.target);
+        const res = await fetch('/api/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.fromEntries(fd.entries()))
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to save');
+        globalSettings = data.settings;
+        toast('Global variables saved to /app/data/settings.json');
+        await loadSystem();
+      } catch (err) {
+        toast(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
     });
 
-    window.redeployProject = async (slug) => {
-      showAlert('');
-      const res = await fetch(`/api/projects/${slug}/redeploy`, { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) { showAlert(data.error || 'Erreur', 'err'); return; }
-      showAlert(`Redéploiement lancé pour "${slug}".`, 'ok');
-      await loadProjects(true);
+    window.refreshAll = async () => {
+      await Promise.all([loadSystem(), loadProjects(true)]);
+      toast('Status refreshed');
     };
 
-    window.deleteProject = async (slug) => {
-      if (!confirm(`Supprimer définitivement le projet "${slug}" et ses conteneurs/volumes sur Coolify ?`)) return;
-      showAlert('');
-      const res = await fetch(`/api/projects/${slug}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) { showAlert(data.error || 'Erreur', 'err'); return; }
-      showAlert(`Projet "${slug}" supprimé.`, 'ok');
-      await loadProjects(false);
-    };
-
+    /* Boot */
+    applyTheme(localStorage.getItem('insforgeos-theme') || 'dark');
+    applySidebar(localStorage.getItem('insforgeos-sidebar-collapsed') === '1');
     loadSystem();
-    loadProjects(true);
     loadSettings();
-    setInterval(() => { loadSystem(); loadProjects(true); }, 15000);
+    loadProjects(true);
+    setInterval(() => {
+      loadSystem();
+      loadProjects(true);
+    }, 15000);
   </script>
 </body>
 </html>
