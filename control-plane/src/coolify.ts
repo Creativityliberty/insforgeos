@@ -115,6 +115,10 @@ export async function provisionInsforgeOnCoolify(
     extraEnv: Record<string, string>;
   }
 ): Promise<ProvisionResult> {
+  const safeDescription = `InsForge project - ${opts.name}`.replace(
+    /[^\p{L}\p{N}\s\-_.,!?()'"=+*/@&]/gu,
+    ' '
+  );
   // 1. Create Docker Compose application from sovereign repo
   const baseBody = {
     project_uuid: config.projectUuid,
@@ -126,7 +130,7 @@ export async function provisionInsforgeOnCoolify(
     base_directory: '/',
     docker_compose_location: '/deploy/coolify/docker-compose.yml',
     name: `insforge-${opts.slug}`,
-    description: `InsForge project: ${opts.name}`,
+    description: safeDescription,
     instant_deploy: false,
   };
 
@@ -142,7 +146,7 @@ export async function provisionInsforgeOnCoolify(
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';
-    if (msg.includes('Coolify API 422')) {
+    if (msg.includes('Coolify API 422') && msg.includes('ports_exposes')) {
       created = await coolifyFetch<{ uuid: string }>(
         config,
         '/applications/public',
