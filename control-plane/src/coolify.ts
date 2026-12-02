@@ -13,6 +13,7 @@ export interface CoolifyConfig {
 export interface ProvisionResult {
   applicationUuid: string;
   domainUrl: string;
+  deploymentUuid?: string;
 }
 
 async function coolifyFetch<T>(
@@ -36,12 +37,38 @@ async function coolifyFetch<T>(
     throw new Error(`Coolify API ${res.status} on ${path}: ${body}`);
   }
 
-  return (await res.json()) as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+export async function checkCoolifyHealth(
+  config: CoolifyConfig
+): Promise<{ ok: boolean; version?: string; error?: string }> {
+  try {
+    const url = `${config.baseUrl.replace(/\/$/, '')}/api/v1/version`;
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${config.accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const version = (await res.text()).trim();
+    return { ok: true, version };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unreachable',
+    };
+  }
 }
 
 /**
- * Create a new InsForge Docker Compose application in Coolify,
- * inject all required environment variables, and trigger deployment.
+ * Provision an isolated InsForge Docker Compose stack in Coolify,
+ * bind custom domain on port 7130 of the `insforge` service,
+ * inject all secrets + S3 + global env vars, and trigger deployment.
  */
 export async function provisionInsforgeOnCoolify(
   config: CoolifyConfig,
@@ -49,11 +76,12 @@ export async function provisionInsforgeOnCoolify(
     name: string;
     slug: string;
     domainUrl: string;
+    projectId: string;
     secrets: ProjectSecrets;
-    s3Env?: Record<string, string>;
+    extraEnv: Record<string, string>;
   }
 ): Promise<ProvisionResult> {
-  // 1. Create Docker Compose application pointing to InsForge/InsForge
+  // 1. Create Docker Compose application from sovereign repo
   const created = await coolifyFetch<{ uuid: string }>(
     config,
     '/applications/public',
@@ -66,9 +94,10 @@ export async function provisionInsforgeOnCoolify(
         git_repository: config.gitRepository,
         git_branch: config.gitBranch,
         build_pack: 'dockercompose',
+        base_directory: '/',
         docker_compose_location: '/deploy/coolify/docker-compose.yml',
         name: `insforge-${opts.slug}`,
-        domains: opts.domainUrl,
+        description: `InsForge project: ${opts.name}`,
         instant_deploy: false,
       }),
     }
@@ -76,10 +105,41 @@ export async function provisionInsforgeOnCoolify(
 
   const appUuid = created.uuid;
 
-  // 2. Inject environment variables (bulk update)
-  const envEntries: Array<{ key: string; value: string; is_preview?: boolean }> = [
+  // 2. Attach custom domain to `insforge` service on internal port 7130
+  try {
+    await coolifyFetch(config, `/applications/${appUuid}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        docker_compose_domains: [
+          {
+            name: 'insforge',
+            domain: `${opts.domainUrl}:7130`,
+          },
+        ],
+      }),
+    });
+  } catch {
+    // Fallback: some Coolify versions accept object map or auto-bind via SERVICE_URL_INSFORGE_7130
+    try {
+      await coolifyFetch(config, `/applications/${appUuid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          docker_compose_domains: {
+            insforge: { domain: `${opts.domainUrl}:7130` },
+          },
+        }),
+      });
+    } catch {
+      // SERVICE_URL_INSFORGE_7130 in docker-compose.yml still guarantees routing
+    }
+  }
+
+  // 3. Inject all required + optional environment variables
+  const envEntries: Array<{ key: string; value: string }> = [
+    { key: 'SERVICE_URL_INSFORGE_7130', value: opts.domainUrl },
     { key: 'API_BASE_URL', value: opts.domainUrl },
     { key: 'VITE_API_BASE_URL', value: opts.domainUrl },
+    { key: 'PROJECT_ID', value: opts.projectId },
     { key: 'JWT_SECRET', value: opts.secrets.jwtSecret },
     { key: 'ENCRYPTION_KEY', value: opts.secrets.encryptionKey },
     { key: 'POSTGRES_USER', value: 'postgres' },
@@ -90,11 +150,9 @@ export async function provisionInsforgeOnCoolify(
     { key: 'INSFORGE_TELEMETRY_DISABLED', value: '1' },
   ];
 
-  if (opts.s3Env) {
-    for (const [key, value] of Object.entries(opts.s3Env)) {
-      if (value) {
-        envEntries.push({ key, value });
-      }
+  for (const [key, value] of Object.entries(opts.extraEnv)) {
+    if (value !== undefined && value !== '') {
+      envEntries.push({ key, value });
     }
   }
 
@@ -103,35 +161,73 @@ export async function provisionInsforgeOnCoolify(
     body: JSON.stringify({ data: envEntries }),
   });
 
-  // 3. Trigger deployment
-  await coolifyFetch(config, `/deploy?uuid=${encodeURIComponent(appUuid)}`, {
+  // 4. Trigger deployment
+  const deployRes = await coolifyFetch<{
+    deployments?: Array<{ deployment_uuid?: string }>;
+  }>(config, `/deploy?uuid=${encodeURIComponent(appUuid)}`, {
     method: 'POST',
   });
 
   return {
     applicationUuid: appUuid,
     domainUrl: opts.domainUrl,
+    deploymentUuid: deployRes.deployments?.[0]?.deployment_uuid,
   };
 }
 
-/**
- * Fetch current application status from Coolify.
- */
 export async function getCoolifyAppStatus(
   config: CoolifyConfig,
   appUuid: string
-): Promise<{ status: string }> {
-  return coolifyFetch<{ status: string }>(config, `/applications/${appUuid}`);
+): Promise<{ status: string; fqdn?: string }> {
+  const app = await coolifyFetch<{
+    status?: string;
+    fqdn?: string;
+    docker_compose_domains?: string;
+  }>(config, `/applications/${appUuid}`);
+
+  let resolvedUrl = app.fqdn;
+  if (!resolvedUrl && app.docker_compose_domains) {
+    try {
+      const parsed = JSON.parse(app.docker_compose_domains) as Record<
+        string,
+        { domain?: string }
+      >;
+      const raw = parsed?.insforge?.domain;
+      if (raw) {
+        resolvedUrl = raw.replace(/:7130$/, '');
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    status: app.status ?? 'unknown',
+    fqdn: resolvedUrl,
+  };
 }
 
-/**
- * Delete an InsForge application from Coolify.
- */
+export async function redeployCoolifyApp(
+  config: CoolifyConfig,
+  appUuid: string
+): Promise<{ deploymentUuid?: string }> {
+  const res = await coolifyFetch<{
+    deployments?: Array<{ deployment_uuid?: string }>;
+  }>(config, `/deploy?uuid=${encodeURIComponent(appUuid)}`, {
+    method: 'POST',
+  });
+  return { deploymentUuid: res.deployments?.[0]?.deployment_uuid };
+}
+
 export async function deleteCoolifyApp(
   config: CoolifyConfig,
   appUuid: string
 ): Promise<void> {
-  await coolifyFetch(config, `/applications/${appUuid}`, {
-    method: 'DELETE',
-  });
+  await coolifyFetch(
+    config,
+    `/applications/${appUuid}?delete_volumes=true&docker_cleanup=true&delete_configurations=true&delete_connected_networks=true`,
+    {
+      method: 'DELETE',
+    }
+  );
 }

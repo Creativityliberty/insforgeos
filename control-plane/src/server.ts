@@ -1,20 +1,24 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {
+  checkCoolifyHealth,
   deleteCoolifyApp,
   getCoolifyAppStatus,
   provisionInsforgeOnCoolify,
+  redeployCoolifyApp,
   type CoolifyConfig,
 } from './coolify.js';
+import { checkS3Health, ensureS3Bucket, type S3Config } from './s3.js';
 import { generateProjectSecrets, slugifyProjectName } from './secrets.js';
-import { ProjectStore } from './store.js';
+import { ControlPlaneStore, type GlobalSettings } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
-const DATA_DIR = process.env.DATA_DIR ?? path.resolve(__dirname, '../data');
-const BASE_DOMAIN = process.env.INSFORGE_BASE_DOMAIN ?? 'insforge.dallico.com';
+const DATA_DIR = process.env.DATA_DIR ?? '/app/data';
+const BASE_DOMAIN = process.env.INSFORGE_BASE_DOMAIN ?? 'coolify.dallico.com';
 
 const coolifyConfig: CoolifyConfig = {
   baseUrl: process.env.COOLIFY_BASE_URL ?? 'https://coolify.dallico.com',
@@ -24,31 +28,119 @@ const coolifyConfig: CoolifyConfig = {
   environmentName: process.env.COOLIFY_ENVIRONMENT_NAME ?? 'production',
   gitRepository:
     process.env.INSFORGE_GIT_REPOSITORY ??
-    'https://github.com/InsForge/InsForge.git',
+    'https://github.com/Creativityliberty/insforgeos.git',
   gitBranch: process.env.INSFORGE_GIT_BRANCH ?? 'main',
 };
 
-const s3Env: Record<string, string> = {
-  S3_BUCKET: process.env.S3_BUCKET ?? '',
-  S3_REGION: process.env.S3_REGION ?? '',
-  S3_ENDPOINT_URL: process.env.S3_ENDPOINT_URL ?? '',
-  S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID ?? '',
-  S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY ?? '',
-  S3_FORCE_PATH_STYLE: process.env.S3_FORCE_PATH_STYLE ?? 'true',
-  S3_USE_PRESIGNED_URLS: process.env.S3_USE_PRESIGNED_URLS ?? 'true',
+const defaultSettings: GlobalSettings = {
+  s3Enabled: (process.env.S3_ENABLED ?? 'true') !== 'false',
+  s3EndpointUrl: process.env.S3_ENDPOINT_URL ?? '',
+  s3ConsoleUrl: process.env.S3_CONSOLE_URL ?? '',
+  s3Region: process.env.S3_REGION ?? 'us-east-1',
+  s3AccessKeyId: process.env.S3_ACCESS_KEY_ID ?? '',
+  s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? '',
+  maxFileSize: process.env.MAX_FILE_SIZE ?? '104857600',
+  openrouterApiKey: process.env.OPENROUTER_API_KEY ?? '',
+  googleClientId: process.env.GOOGLE_CLIENT_ID ?? '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+  githubClientId: process.env.GITHUB_CLIENT_ID ?? '',
+  githubClientSecret: process.env.GITHUB_CLIENT_SECRET ?? '',
+  discordClientId: process.env.DISCORD_CLIENT_ID ?? '',
+  discordClientSecret: process.env.DISCORD_CLIENT_SECRET ?? '',
+  stripeTestSecretKey: process.env.STRIPE_TEST_SECRET_KEY ?? '',
+  stripeLiveSecretKey: process.env.STRIPE_LIVE_SECRET_KEY ?? '',
+  vercelToken: process.env.VERCEL_TOKEN ?? '',
+  vercelTeamId: process.env.VERCEL_TEAM_ID ?? '',
+  vercelProjectId: process.env.VERCEL_PROJECT_ID ?? '',
 };
 
-const store = new ProjectStore(DATA_DIR);
+const store = new ControlPlaneStore(DATA_DIR);
 const app = express();
 app.use(express.json());
 app.use(express.static(path.resolve(__dirname, '../public')));
+
+function toS3Config(settings: GlobalSettings): S3Config {
+  return {
+    endpointUrl: settings.s3EndpointUrl,
+    region: settings.s3Region || 'us-east-1',
+    accessKeyId: settings.s3AccessKeyId,
+    secretAccessKey: settings.s3SecretAccessKey,
+    consoleUrl: settings.s3ConsoleUrl,
+  };
+}
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/projects', async (_req, res) => {
-  const projects = await store.list();
+app.get('/api/system', async (_req, res) => {
+  const settings = await store.getSettings(defaultSettings);
+  let dataDirWritable = false;
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const probe = path.join(DATA_DIR, '.probe');
+    await fs.writeFile(probe, 'ok', 'utf8');
+    await fs.unlink(probe);
+    dataDirWritable = true;
+  } catch {
+    dataDirWritable = false;
+  }
+
+  const [coolify, s3] = await Promise.all([
+    checkCoolifyHealth(coolifyConfig),
+    settings.s3Enabled
+      ? checkS3Health(toS3Config(settings))
+      : Promise.resolve({ configured: false, reachable: false, detail: 'Désactivé (volumes locaux)' }),
+  ]);
+
+  res.json({
+    baseDomain: BASE_DOMAIN,
+    gitRepository: coolifyConfig.gitRepository,
+    coolify,
+    persistentStorage: {
+      path: DATA_DIR,
+      writable: dataDirWritable,
+    },
+    s3: {
+      ...s3,
+      enabled: settings.s3Enabled,
+      endpointUrl: settings.s3EndpointUrl,
+      consoleUrl: settings.s3ConsoleUrl,
+    },
+  });
+});
+
+app.get('/api/settings', async (_req, res) => {
+  const settings = await store.getSettings(defaultSettings);
+  res.json({ settings });
+});
+
+app.put('/api/settings', async (req, res) => {
+  try {
+    const updated = await store.saveSettings(defaultSettings, req.body ?? {});
+    res.json({ settings: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to save settings';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.get('/api/projects', async (req, res) => {
+  const projects = await store.listProjects();
+  if (req.query.live === '1' && coolifyConfig.accessToken) {
+    const enriched = await Promise.all(
+      projects.map(async (p) => {
+        try {
+          const st = await getCoolifyAppStatus(coolifyConfig, p.coolifyAppUuid);
+          return { ...p, status: st.status, resolvedUrl: st.fqdn || p.domainUrl };
+        } catch {
+          return { ...p, status: 'unknown', resolvedUrl: p.domainUrl };
+        }
+      })
+    );
+    res.json({ projects: enriched });
+    return;
+  }
   res.json({ projects });
 });
 
@@ -56,19 +148,19 @@ app.post('/api/projects', async (req, res) => {
   try {
     const name = String(req.body?.name ?? '').trim();
     if (!name) {
-      res.status(400).json({ error: 'Project name is required' });
+      res.status(400).json({ error: 'Le nom du projet est requis' });
       return;
     }
 
     const slug = slugifyProjectName(name);
     if (!slug) {
-      res.status(400).json({ error: 'Invalid project name' });
+      res.status(400).json({ error: 'Nom de projet invalide' });
       return;
     }
 
-    const existing = await store.getBySlug(slug);
+    const existing = await store.getProjectBySlug(slug);
     if (existing) {
-      res.status(409).json({ error: `Project "${slug}" already exists` });
+      res.status(409).json({ error: `Le projet "${slug}" existe déjà` });
       return;
     }
 
@@ -79,67 +171,131 @@ app.post('/api/projects', async (req, res) => {
     ) {
       res.status(500).json({
         error:
-          'Coolify is not configured (COOLIFY_ACCESS_TOKEN, COOLIFY_PROJECT_UUID, COOLIFY_SERVER_UUID required)',
+          'Coolify non configuré (COOLIFY_ACCESS_TOKEN, COOLIFY_PROJECT_UUID, COOLIFY_SERVER_UUID requis)',
       });
       return;
     }
 
+    const settings = await store.getSettings(defaultSettings);
+    const s3Cfg = toS3Config(settings);
+    const projectId = crypto.randomUUID();
     const secrets = generateProjectSecrets();
-    const domainUrl = `https://${slug}.${BASE_DOMAIN}`;
+    const domainUrl = `https://insforge-${slug}.${BASE_DOMAIN}`;
+    let s3Bucket = '';
+
+    // Auto-create dedicated S3 bucket per project when S3 is enabled & configured
+    if (settings.s3Enabled && s3Cfg.endpointUrl && s3Cfg.accessKeyId && s3Cfg.secretAccessKey) {
+      s3Bucket = `insforge-${slug}`;
+      await ensureS3Bucket(s3Cfg, s3Bucket);
+    }
+
+    const extraEnv: Record<string, string> = {
+      MAX_FILE_SIZE: settings.maxFileSize,
+      OPENROUTER_API_KEY: settings.openrouterApiKey,
+      GOOGLE_CLIENT_ID: settings.googleClientId,
+      GOOGLE_CLIENT_SECRET: settings.googleClientSecret,
+      GITHUB_CLIENT_ID: settings.githubClientId,
+      GITHUB_CLIENT_SECRET: settings.githubClientSecret,
+      DISCORD_CLIENT_ID: settings.discordClientId,
+      DISCORD_CLIENT_SECRET: settings.discordClientSecret,
+      STRIPE_TEST_SECRET_KEY: settings.stripeTestSecretKey,
+      STRIPE_LIVE_SECRET_KEY: settings.stripeLiveSecretKey,
+      VERCEL_TOKEN: settings.vercelToken,
+      VERCEL_TEAM_ID: settings.vercelTeamId,
+      VERCEL_PROJECT_ID: settings.vercelProjectId,
+    };
+
+    if (s3Bucket) {
+      extraEnv.S3_BUCKET = s3Bucket;
+      extraEnv.S3_REGION = settings.s3Region || 'us-east-1';
+      extraEnv.S3_ENDPOINT_URL = settings.s3EndpointUrl;
+      extraEnv.S3_ACCESS_KEY_ID = settings.s3AccessKeyId;
+      extraEnv.S3_SECRET_ACCESS_KEY = settings.s3SecretAccessKey;
+      extraEnv.S3_FORCE_PATH_STYLE = 'true';
+      extraEnv.S3_USE_PRESIGNED_URLS = 'false';
+      extraEnv.AWS_S3_BUCKET = s3Bucket;
+      extraEnv.AWS_REGION = settings.s3Region || 'us-east-1';
+      extraEnv.AWS_ACCESS_KEY_ID = settings.s3AccessKeyId;
+      extraEnv.AWS_SECRET_ACCESS_KEY = settings.s3SecretAccessKey;
+    }
 
     const result = await provisionInsforgeOnCoolify(coolifyConfig, {
       name,
       slug,
       domainUrl,
+      projectId,
       secrets,
-      s3Env,
+      extraEnv,
     });
 
     const record = {
-      id: crypto.randomUUID(),
+      id: projectId,
       name,
       slug,
       domainUrl: result.domainUrl,
       coolifyAppUuid: result.applicationUuid,
+      s3Bucket: s3Bucket || 'local (/insforge-storage)',
       rootAdminPassword: secrets.rootAdminPassword,
+      postgresPassword: secrets.postgresPassword,
+      jwtSecret: secrets.jwtSecret,
+      encryptionKey: secrets.encryptionKey,
       createdAt: new Date().toISOString(),
     };
 
-    await store.add(record);
+    await store.addProject(record);
     res.status(201).json({ project: record });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Provisioning failed';
+    const message = err instanceof Error ? err.message : 'Échec du provisionnement';
     res.status(500).json({ error: message });
   }
 });
 
 app.get('/api/projects/:slug/status', async (req, res) => {
   try {
-    const project = await store.getBySlug(req.params.slug);
+    const project = await store.getProjectBySlug(req.params.slug);
     if (!project) {
-      res.status(404).json({ error: 'Project not found' });
+      res.status(404).json({ error: 'Projet introuvable' });
       return;
     }
     const status = await getCoolifyAppStatus(
       coolifyConfig,
       project.coolifyAppUuid
     );
-    res.json({ status: status.status });
+    res.json(status);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Status check failed';
     res.status(500).json({ error: message });
   }
 });
 
-app.delete('/api/projects/:slug', async (req, res) => {
+app.post('/api/projects/:slug/redeploy', async (req, res) => {
   try {
-    const project = await store.getBySlug(req.params.slug);
+    const project = await store.getProjectBySlug(req.params.slug);
     if (!project) {
-      res.status(404).json({ error: 'Project not found' });
+      res.status(404).json({ error: 'Projet introuvable' });
       return;
     }
-    await deleteCoolifyApp(coolifyConfig, project.coolifyAppUuid);
-    await store.remove(project.slug);
+    const out = await redeployCoolifyApp(coolifyConfig, project.coolifyAppUuid);
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Redeploy failed';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.delete('/api/projects/:slug', async (req, res) => {
+  try {
+    const project = await store.getProjectBySlug(req.params.slug);
+    if (!project) {
+      res.status(404).json({ error: 'Projet introuvable' });
+      return;
+    }
+    try {
+      await deleteCoolifyApp(coolifyConfig, project.coolifyAppUuid);
+    } catch {
+      // Allow local cleanup if already deleted in Coolify
+    }
+    await store.removeProject(project.slug);
     res.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Delete failed';
@@ -148,5 +304,5 @@ app.delete('/api/projects/:slug', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`InsForge Control Plane listening on port ${PORT}`);
+  console.log(`InsForgeOS Control Plane listening on port ${PORT}`);
 });
