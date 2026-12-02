@@ -199,11 +199,54 @@ export async function provisionInsforgeOnCoolify(
     method: 'POST',
   });
 
+  const deploymentUuid = deployRes.deployments?.[0]?.deployment_uuid;
+
+  // 5. Coolify parses Git-based docker-compose.yml during the first deploy and
+  // assigns an auto-generated domain. Once that deploy finishes, re-apply the
+  // custom `insforge-<slug>` domain and trigger a fast config-only redeploy.
+  if (deploymentUuid) {
+    void finalizeComposeDomainAfterFirstDeploy(
+      config,
+      appUuid,
+      deploymentUuid,
+      opts.domainUrl
+    );
+  }
+
   return {
     applicationUuid: appUuid,
     domainUrl: opts.domainUrl,
-    deploymentUuid: deployRes.deployments?.[0]?.deployment_uuid,
+    deploymentUuid,
   };
+}
+
+async function finalizeComposeDomainAfterFirstDeploy(
+  config: CoolifyConfig,
+  appUuid: string,
+  deploymentUuid: string,
+  domainUrl: string
+): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 10000));
+    try {
+      const dep = await coolifyFetch<{ status?: string }>(
+        config,
+        `/deployments/${deploymentUuid}`
+      );
+      if (dep.status === 'finished') {
+        const ok = await ensureComposeDomain(config, appUuid, domainUrl);
+        if (ok) {
+          await redeployCoolifyApp(config, appUuid);
+        }
+        return;
+      }
+      if (dep.status === 'failed' || dep.status === 'cancelled-by-user') {
+        return;
+      }
+    } catch {
+      // ignore transient poll error
+    }
+  }
 }
 
 export async function getCoolifyAppStatus(
@@ -233,7 +276,7 @@ export async function getCoolifyAppStatus(
     }
   }
 
-  if (!resolvedUrl && expectedDomainUrl) {
+  if (expectedDomainUrl && resolvedUrl !== expectedDomainUrl) {
     await ensureComposeDomain(config, appUuid, expectedDomainUrl);
   }
 
