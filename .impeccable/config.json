@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "control-plane/public/index.html"
+        ],
+        "createdAt": "2026-12-03T18:02:51.508Z",
+        "reason": "Intentional viewport shell: the app uses internal scrolling and the positioned menus remain inside the full-height shell; changing overflow would reintroduce page-level scroll."
+      }
+    ]
+  }
+}

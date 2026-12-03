@@ -251,8 +251,7 @@ async function finalizeComposeDomainAfterFirstDeploy(
 
 export async function getCoolifyAppStatus(
   config: CoolifyConfig,
-  appUuid: string,
-  expectedDomainUrl?: string
+  appUuid: string
 ): Promise<{ status: string; fqdn?: string }> {
   const app = await coolifyFetch<{
     status?: string;
@@ -274,10 +273,6 @@ export async function getCoolifyAppStatus(
     } catch {
       // ignore
     }
-  }
-
-  if (expectedDomainUrl && resolvedUrl !== expectedDomainUrl) {
-    await ensureComposeDomain(config, appUuid, expectedDomainUrl);
   }
 
   return {

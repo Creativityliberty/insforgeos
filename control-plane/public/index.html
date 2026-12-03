@@ -64,7 +64,7 @@
       --primary-fg: #000000;
       --success: #22C55E;
       --warning: #F59E0B;
-      --danger: #EF4444;
+      --danger: #F87171;
       --info: #0EA5E9;
       --input-bg: #161616;
     }
@@ -160,7 +160,7 @@
     }
     .btn-ghost::before { display: none; }
     .btn-destructive {
-      background: var(--danger);
+      background: #B91C1C;
       color: #FFFFFF;
     }
     .btn-danger-ghost {
@@ -1177,12 +1177,22 @@
     let projects = [];
     let systemInfo = null;
     let globalSettings = null;
+    let secretStatus = {};
     let currentView = 'projects';
     let activeSlug = localStorage.getItem('insforgeos-active-slug') || null;
     let pendingDeleteSlug = null;
-    const revealedKeys = new Set();
+    const bootstrapCredentials = new Map();
 
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function apiFetch(url, options = {}) {
+      const method = String(options.method || 'GET').toUpperCase();
+      const headers = new Headers(options.headers || {});
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        headers.set('X-Control-Plane-Request', 'same-origin');
+      }
+      return fetch(url, { ...options, headers });
+    }
 
     function toast(message, type = 'ok') {
       const stack = document.getElementById('toastStack');
@@ -1355,14 +1365,18 @@
     };
 
     window.copyActiveAdminPassword = () => {
-      const p = projects.find((x) => x.slug === activeSlug);
-      if (p) copyValue(p.rootAdminPassword, 'Admin password copied');
+      const credentials = bootstrapCredentials.get(activeSlug);
+      if (credentials?.password) {
+        copyValue(credentials.password, 'Admin password copied');
+        return;
+      }
+      toast('Le mot de passe n’est affiché qu’une fois après la création. Utilisez Coolify pour le faire tourner.', 'err');
     };
 
     /* System & Settings */
     async function loadSystem() {
       try {
-        const res = await fetch('/api/system');
+        const res = await apiFetch('/api/system');
         systemInfo = await res.json();
         document.getElementById('healthJson').textContent = JSON.stringify(systemInfo, null, 2);
 
@@ -1394,9 +1408,10 @@
 
     async function loadSettings() {
       try {
-        const res = await fetch('/api/settings');
+        const res = await apiFetch('/api/settings');
         const data = await res.json();
         globalSettings = data.settings || {};
+        secretStatus = data.secretStatus || {};
         const form = document.getElementById('settingsForm');
         for (const [k, v] of Object.entries(globalSettings)) {
           if (form.elements[k]) form.elements[k].value = v ?? '';
@@ -1409,9 +1424,8 @@
       const list = document.getElementById('s3CredList');
       const ep = globalSettings?.s3EndpointUrl || systemInfo?.s3?.endpointUrl || '—';
       const cu = globalSettings?.s3ConsoleUrl || systemInfo?.s3?.consoleUrl || '—';
-      const ak = globalSettings?.s3AccessKeyId || '—';
-      const sk = globalSettings?.s3SecretAccessKey || '';
-      const skShow = revealedKeys.has('s3-secret') ? sk : (sk ? '•'.repeat(20) : '—');
+      const ak = secretStatus.s3AccessKeyId ? 'Configured (hidden)' : 'Not configured';
+      const sk = secretStatus.s3SecretAccessKey ? 'Configured (hidden)' : 'Not configured';
 
       list.innerHTML = `
         <div class="cred-row">
@@ -1431,17 +1445,10 @@
         <div class="cred-row">
           <span class="cred-k">Access Key</span>
           <span class="cred-v">${esc(ak)}</span>
-          <div class="cred-btns">
-            <button class="mini-icon-btn" onclick="copyValue('${esc(ak)}','Access Key copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
-          </div>
         </div>
         <div class="cred-row">
           <span class="cred-k">Secret Key</span>
-          <span class="cred-v">${esc(skShow)}</span>
-          <div class="cred-btns">
-            <button class="mini-icon-btn" onclick="toggleReveal('s3-secret')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-            <button class="mini-icon-btn" onclick="copyValue('${esc(sk)}','Secret Key copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
-          </div>
+          <span class="cred-v">${esc(sk)}</span>
         </div>
       `;
 
@@ -1459,16 +1466,9 @@
         : '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">No project buckets yet</td></tr>';
     }
 
-    window.toggleReveal = (key) => {
-      if (revealedKeys.has(key)) revealedKeys.delete(key);
-      else revealedKeys.add(key);
-      renderProjects();
-      renderS3View();
-    };
-
     /* Projects */
     async function loadProjects(live = true) {
-      const res = await fetch('/api/projects' + (live ? '?live=1' : ''));
+      const res = await apiFetch('/api/projects' + (live ? '?live=1' : ''));
       const data = await res.json();
       projects = data.projects || [];
       document.getElementById('navProjectCount').textContent = projects.length;
@@ -1501,13 +1501,7 @@
         const isRunning = st.startsWith('running');
         const badgeCls = isRunning ? 'ok' : st.includes('exited') ? 'warn' : 'warn';
         const url = p.resolvedUrl || p.domainUrl;
-        const admKey = `adm-${p.slug}`;
-        const pgKey = `pg-${p.slug}`;
-        const jwtKey = `jwt-${p.slug}`;
-
-        const admVal = revealedKeys.has(admKey) ? p.rootAdminPassword : '••••••••••••••••';
-        const pgVal = revealedKeys.has(pgKey) ? (p.postgresPassword || '') : '••••••••••••••••';
-        const jwtVal = revealedKeys.has(jwtKey) ? (p.jwtSecret || '') : '••••••••••••••••••••••••';
+        const hasBootstrapPassword = bootstrapCredentials.has(p.slug);
 
         return `
           <div class="project-card">
@@ -1528,28 +1522,8 @@
                 </div>
               </div>
               <div class="cred-row">
-                <span class="cred-k">Admin (admin)</span>
-                <span class="cred-v">${esc(admVal)}</span>
-                <div class="cred-btns">
-                  <button class="mini-icon-btn" onclick="toggleReveal('${esc(admKey)}')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                  <button class="mini-icon-btn" onclick="copyValue('${esc(p.rootAdminPassword)}','Admin password copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
-                </div>
-              </div>
-              <div class="cred-row">
-                <span class="cred-k">Postgres</span>
-                <span class="cred-v">${esc(pgVal)}</span>
-                <div class="cred-btns">
-                  <button class="mini-icon-btn" onclick="toggleReveal('${esc(pgKey)}')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                  <button class="mini-icon-btn" onclick="copyValue('${esc(p.postgresPassword || '')}','Postgres password copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
-                </div>
-              </div>
-              <div class="cred-row">
-                <span class="cred-k">JWT Secret</span>
-                <span class="cred-v">${esc(jwtVal)}</span>
-                <div class="cred-btns">
-                  <button class="mini-icon-btn" onclick="toggleReveal('${esc(jwtKey)}')" title="Reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-                  <button class="mini-icon-btn" onclick="copyValue('${esc(p.jwtSecret || '')}','JWT Secret copied')" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>
-                </div>
+                <span class="cred-k">Secrets</span>
+                <span class="cred-v">${hasBootstrapPassword ? 'Admin password available once in this session' : 'Hidden — manage and rotate in Coolify'}</span>
               </div>
               <div class="cred-row">
                 <span class="cred-k">S3 Bucket</span>
@@ -1599,13 +1573,14 @@
       const p = projects.find((x) => x.slug === slug);
       if (!p) return;
       const url = p.resolvedUrl || p.domainUrl;
+      const credentials = bootstrapCredentials.get(slug);
       document.getElementById('connectModalTitle').textContent = `Connect — ${p.name}`;
       document.getElementById('connectEnvCode').textContent =
 `INSFORGE_BASE_URL=${url}
 VITE_INSFORGE_URL=${url}
 ADMIN_USERNAME=admin
-ADMIN_PASSWORD=${p.rootAdminPassword}
-JWT_SECRET=${p.jwtSecret || ''}`;
+ADMIN_PASSWORD=${credentials?.password || '<rotate-or-read-in-coolify>'}
+# Database, JWT and encryption secrets stay server-side in Coolify.`;
       document.getElementById('connectMcpCode').textContent =
 `{
   "mcpServers": {
@@ -1636,7 +1611,10 @@ JWT_SECRET=${p.jwtSecret || ''}`;
       btn.disabled = true;
       btn.textContent = 'Deleting...';
       try {
-        const res = await fetch(`/api/projects/${pendingDeleteSlug}`, { method: 'DELETE' });
+        const res = await apiFetch(`/api/projects/${pendingDeleteSlug}`, {
+          method: 'DELETE',
+          headers: { 'X-Confirm-Project': pendingDeleteSlug }
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Delete failed');
         if (activeSlug === pendingDeleteSlug) activeSlug = null;
@@ -1654,7 +1632,7 @@ JWT_SECRET=${p.jwtSecret || ''}`;
 
     window.redeployProject = async (slug) => {
       try {
-        const res = await fetch(`/api/projects/${slug}/redeploy`, { method: 'POST' });
+        const res = await apiFetch(`/api/projects/${slug}/redeploy`, { method: 'POST' });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Redeploy failed');
         toast(`Redeploy queued for "${slug}"`);
@@ -1672,15 +1650,18 @@ JWT_SECRET=${p.jwtSecret || ''}`;
       btn.disabled = true;
       btn.textContent = 'Provisioning on Coolify...';
       try {
-        const res = await fetch('/api/projects', {
+        const res = await apiFetch('/api/projects', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Provisioning failed');
+        if (data.bootstrapCredentials?.password) {
+          bootstrapCredentials.set(data.project.slug, data.bootstrapCredentials);
+        }
         closeModal('createModal');
-        toast(`Project "${data.project.name}" provisioned (bucket ${data.project.s3Bucket})`);
+        toast(`Project "${data.project.name}" provisioned. Save the one-time admin password now.`);
         activeSlug = data.project.slug;
         localStorage.setItem('insforgeos-active-slug', activeSlug);
         await loadProjects(true);
@@ -1698,7 +1679,7 @@ JWT_SECRET=${p.jwtSecret || ''}`;
       btn.disabled = true;
       try {
         const fd = new FormData(e.target);
-        const res = await fetch('/api/settings', {
+        const res = await apiFetch('/api/settings', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(Object.fromEntries(fd.entries()))
@@ -1706,6 +1687,7 @@ JWT_SECRET=${p.jwtSecret || ''}`;
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to save');
         globalSettings = data.settings;
+        secretStatus = data.secretStatus || {};
         toast('Global variables saved to /app/data/settings.json');
         await loadSystem();
       } catch (err) {

@@ -1,6 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+const LEGACY_PROJECT_SECRET_KEYS = [
+  'rootAdminPassword',
+  'postgresPassword',
+  'jwtSecret',
+  'encryptionKey',
+] as const;
+
 export interface ProjectRecord {
   id: string;
   name: string;
@@ -8,10 +15,6 @@ export interface ProjectRecord {
   domainUrl: string;
   coolifyAppUuid: string;
   s3Bucket: string;
-  rootAdminPassword: string;
-  postgresPassword: string;
-  jwtSecret: string;
-  encryptionKey: string;
   createdAt: string;
 }
 
@@ -37,6 +40,18 @@ export interface GlobalSettings {
   vercelProjectId: string;
 }
 
+function toProjectRecord(project: Record<string, unknown>): ProjectRecord {
+  return {
+    id: String(project.id ?? ''),
+    name: String(project.name ?? ''),
+    slug: String(project.slug ?? ''),
+    domainUrl: String(project.domainUrl ?? ''),
+    coolifyAppUuid: String(project.coolifyAppUuid ?? ''),
+    s3Bucket: String(project.s3Bucket ?? ''),
+    createdAt: String(project.createdAt ?? ''),
+  };
+}
+
 export class ControlPlaneStore {
   private readonly projectsPath: string;
   private readonly settingsPath: string;
@@ -53,7 +68,8 @@ export class ControlPlaneStore {
   async listProjects(): Promise<ProjectRecord[]> {
     try {
       const raw = await fs.readFile(this.projectsPath, 'utf8');
-      return JSON.parse(raw) as ProjectRecord[];
+      const parsed = JSON.parse(raw) as Array<Record<string, unknown>>;
+      return parsed.map(toProjectRecord);
     } catch {
       return [];
     }
@@ -90,6 +106,28 @@ export class ControlPlaneStore {
     return true;
   }
 
+  /**
+   * Legacy versions stored generated infrastructure credentials in
+   * projects.json only to display them in the browser. Coolify already owns
+   * those values, so remove the redundant plaintext copies on startup.
+   */
+  async scrubLegacyProjectSecrets(): Promise<number> {
+    try {
+      const raw = await fs.readFile(this.projectsPath, 'utf8');
+      const parsed = JSON.parse(raw) as Array<Record<string, unknown>>;
+      const affected = parsed.filter((project) =>
+        LEGACY_PROJECT_SECRET_KEYS.some((key) => key in project)
+      ).length;
+      if (affected > 0) {
+        await this.saveJson(this.projectsPath, parsed.map(toProjectRecord));
+      }
+      return affected;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw error;
+    }
+  }
+
   async getSettings(defaults: GlobalSettings): Promise<GlobalSettings> {
     try {
       const raw = await fs.readFile(this.settingsPath, 'utf8');
@@ -112,6 +150,11 @@ export class ControlPlaneStore {
 
   private async saveJson(filePath: string, data: unknown): Promise<void> {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf8');
+    const temporaryPath = `${filePath}.${process.pid}.tmp`;
+    await fs.writeFile(temporaryPath, JSON.stringify(data, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    await fs.rename(temporaryPath, filePath);
   }
 }

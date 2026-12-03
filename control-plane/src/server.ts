@@ -4,6 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {
+  InputValidationError,
+  projectSummary,
+  settingsResponse,
+  validateSettingsPatch,
+} from './api.js';
+import {
   checkCoolifyHealth,
   deleteCoolifyApp,
   getCoolifyAppStatus,
@@ -12,6 +18,12 @@ import {
   type CoolifyConfig,
 } from './coolify.js';
 import { checkS3Health, ensureS3Bucket, type S3Config } from './s3.js';
+import {
+  applySecurityHeaders,
+  readControlPlaneAuthConfig,
+  requireControlPlaneAuth,
+  requireTrustedMutation,
+} from './security.js';
 import { generateProjectSecrets, slugifyProjectName } from './secrets.js';
 import { ControlPlaneStore, type GlobalSettings } from './store.js';
 
@@ -56,7 +68,23 @@ const defaultSettings: GlobalSettings = {
 
 const store = new ControlPlaneStore(DATA_DIR);
 const app = express();
-app.use(express.json());
+const authConfig = readControlPlaneAuthConfig();
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(applySecurityHeaders);
+app.use(express.json({ limit: '64kb', strict: true }));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true });
+});
+
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+app.use(requireControlPlaneAuth(authConfig));
+app.use(requireTrustedMutation(authConfig));
 app.use(express.static(path.resolve(__dirname, '../public')));
 
 function toS3Config(settings: GlobalSettings): S3Config {
@@ -69,9 +97,20 @@ function toS3Config(settings: GlobalSettings): S3Config {
   };
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
-});
+function sendInternalError(
+  res: express.Response,
+  event: string,
+  error: unknown,
+  publicMessage: string
+): void {
+  console.error(
+    JSON.stringify({
+      event,
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    })
+  );
+  res.status(500).json({ error: publicMessage });
+}
 
 app.get('/api/system', async (_req, res) => {
   const settings = await store.getSettings(defaultSettings);
@@ -112,16 +151,20 @@ app.get('/api/system', async (_req, res) => {
 
 app.get('/api/settings', async (_req, res) => {
   const settings = await store.getSettings(defaultSettings);
-  res.json({ settings });
+  res.json(settingsResponse(settings));
 });
 
 app.put('/api/settings', async (req, res) => {
   try {
-    const updated = await store.saveSettings(defaultSettings, req.body ?? {});
-    res.json({ settings: updated });
+    const patch = validateSettingsPatch(req.body);
+    const updated = await store.saveSettings(defaultSettings, patch);
+    res.json(settingsResponse(updated));
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to save settings';
-    res.status(500).json({ error: message });
+    if (err instanceof InputValidationError) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    sendInternalError(res, 'settings_save_failed', err, 'Failed to save settings.');
   }
 });
 
@@ -133,26 +176,33 @@ app.get('/api/projects', async (req, res) => {
         try {
           const st = await getCoolifyAppStatus(
             coolifyConfig,
-            p.coolifyAppUuid,
-            p.domainUrl
+            p.coolifyAppUuid
           );
-          return { ...p, status: st.status, resolvedUrl: st.fqdn || p.domainUrl };
+          return {
+            ...projectSummary(p),
+            status: st.status,
+            resolvedUrl: st.fqdn || p.domainUrl,
+          };
         } catch {
-          return { ...p, status: 'unknown', resolvedUrl: p.domainUrl };
+          return {
+            ...projectSummary(p),
+            status: 'unknown',
+            resolvedUrl: p.domainUrl,
+          };
         }
       })
     );
     res.json({ projects: enriched });
     return;
   }
-  res.json({ projects });
+  res.json({ projects: projects.map(projectSummary) });
 });
 
 app.post('/api/projects', async (req, res) => {
   try {
     const name = String(req.body?.name ?? '').trim();
-    if (!name) {
-      res.status(400).json({ error: 'Le nom du projet est requis' });
+    if (!name || name.length > 80) {
+      res.status(400).json({ error: 'Le nom du projet doit contenir entre 1 et 80 caractères.' });
       return;
     }
 
@@ -239,18 +289,20 @@ app.post('/api/projects', async (req, res) => {
       domainUrl: result.domainUrl,
       coolifyAppUuid: result.applicationUuid,
       s3Bucket: s3Bucket || 'local (/insforge-storage)',
-      rootAdminPassword: secrets.rootAdminPassword,
-      postgresPassword: secrets.postgresPassword,
-      jwtSecret: secrets.jwtSecret,
-      encryptionKey: secrets.encryptionKey,
       createdAt: new Date().toISOString(),
     };
 
     await store.addProject(record);
-    res.status(201).json({ project: record });
+    res.status(201).json({
+      project: projectSummary(record),
+      bootstrapCredentials: {
+        username: 'admin',
+        password: secrets.rootAdminPassword,
+        notice: 'Shown once. Store it in a password manager or rotate it in Coolify.',
+      },
+    });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Échec du provisionnement';
-    res.status(500).json({ error: message });
+    sendInternalError(res, 'project_provision_failed', err, 'Échec du provisionnement.');
   }
 });
 
@@ -267,8 +319,7 @@ app.get('/api/projects/:slug/status', async (req, res) => {
     );
     res.json(status);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Status check failed';
-    res.status(500).json({ error: message });
+    sendInternalError(res, 'project_status_failed', err, 'Status check failed.');
   }
 });
 
@@ -282,31 +333,41 @@ app.post('/api/projects/:slug/redeploy', async (req, res) => {
     const out = await redeployCoolifyApp(coolifyConfig, project.coolifyAppUuid);
     res.json({ ok: true, ...out });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Redeploy failed';
-    res.status(500).json({ error: message });
+    sendInternalError(res, 'project_redeploy_failed', err, 'Redeploy failed.');
   }
 });
 
 app.delete('/api/projects/:slug', async (req, res) => {
   try {
+    if (req.get('x-confirm-project') !== req.params.slug) {
+      res.status(400).json({ error: 'Project deletion confirmation is missing.' });
+      return;
+    }
     const project = await store.getProjectBySlug(req.params.slug);
     if (!project) {
       res.status(404).json({ error: 'Projet introuvable' });
       return;
     }
-    try {
-      await deleteCoolifyApp(coolifyConfig, project.coolifyAppUuid);
-    } catch {
-      // Allow local cleanup if already deleted in Coolify
-    }
+    await deleteCoolifyApp(coolifyConfig, project.coolifyAppUuid);
     await store.removeProject(project.slug);
     res.json({ ok: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Delete failed';
-    res.status(500).json({ error: message });
+    sendInternalError(res, 'project_delete_failed', err, 'Delete failed.');
   }
 });
 
+const scrubbedProjectCount = await store.scrubLegacyProjectSecrets();
+if (scrubbedProjectCount > 0) {
+  console.log(
+    JSON.stringify({
+      event: 'legacy_project_secrets_scrubbed',
+      projectCount: scrubbedProjectCount,
+    })
+  );
+}
+
 app.listen(PORT, () => {
-  console.log(`InsForgeOS Control Plane listening on port ${PORT}`);
+  console.log(
+    `InsForgeOS Control Plane listening on port ${PORT} (authentication required)`
+  );
 });
